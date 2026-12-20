@@ -15,7 +15,7 @@ claude mcp add partyline -- partyline mcp --name claude
 ## Install
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/anasref3att/partyline/main/install.sh | sh
+curl -fsSL https://anasref3att.github.io/partyline/install.sh | sh
 ```
 
 That picks the right binary for macOS or Linux (Intel or ARM), checks its SHA-256, and puts `partyline` on your PATH. Windows: take `partyline-windows-amd64.exe` from [releases](../../releases).
