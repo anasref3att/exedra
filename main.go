@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-const version = "0.1.0"
+const version = "0.1.1"
 
 func main() {
 	args := os.Args[1:]
@@ -56,6 +56,7 @@ func usage() {
   partyline serve [flags]       same thing, with flags
   partyline mcp --name NAME     speak MCP on stdin/stdout, as NAME
   partyline say --to WHO TEXT   send one message and exit
+                                (flags can go before or after the text)
   partyline who                 who is on the line
   partyline log [-n 40]         the last messages, as text
   partyline watch --name NAME -- CMD
