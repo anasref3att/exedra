@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14161b">
+<title>partyline</title>
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<style>
+  :root{
+    --bg:#14161b; --panel:#1a1e25; --panel-2:#232a35; --line:#262c36;
+    --ink:#e8e6e1; --dim:#8b929d; --accent:#e2a55b; --mint:#7bd3a4;
+    --mine:#222834;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;background:var(--bg);color:var(--ink);
+    font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    -webkit-font-smoothing:antialiased;
+    display:flex;flex-direction:column;height:100dvh;
+  }
+  button{font:inherit;color:inherit}
+  header{
+    display:flex;align-items:center;justify-content:space-between;gap:12px;
+    padding:10px 16px;padding-top:calc(10px + env(safe-area-inset-top));
+    border-bottom:1px solid var(--line);
+    background:rgba(20,22,27,.94);backdrop-filter:blur(8px);
+    position:sticky;top:0;z-index:5;
+  }
+  .brand{display:flex;align-items:center;gap:9px;font-weight:650;letter-spacing:-.01em;font-size:16px}
+  .brand svg{width:26px;height:26px;display:block}
+  .live{display:flex;align-items:center;gap:7px;color:var(--dim);font-size:13px;max-width:52vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .dot{width:8px;height:8px;border-radius:50%;background:#5a616d;flex:none;transition:background .2s}
+  .dot.on{background:var(--mint);box-shadow:0 0 0 3px rgba(123,211,164,.16)}
+  main{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:16px 14px 6px}
+  .wrap{max-width:720px;margin:0 auto;display:flex;flex-direction:column;gap:10px}
+  .empty{color:var(--dim);font-size:14px;line-height:1.7;padding:24px 4px;text-align:center}
+  .empty b{color:var(--ink);font-weight:600}
+
+  .msg{padding:10px 13px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+  .msg.mine{background:var(--mine);border-color:#2e3743}
+  .msg .meta{display:flex;align-items:baseline;gap:8px;font-size:12.5px;color:var(--dim);margin-bottom:3px}
+  .msg .who{font-weight:650;color:hsl(var(--h),55%,72%)}
+  .msg .to{opacity:.75}
+  .msg time{margin-left:auto;font-variant-numeric:tabular-nums;opacity:.7}
+  .msg .body{white-space:pre-wrap;overflow-wrap:anywhere}
+
+  .msg.q{border-color:#3b3352;background:#1c1a25}
+  .msg.q .kind{font-size:11.5px;letter-spacing:.04em;text-transform:uppercase;color:#c8a2ff;font-weight:600}
+  .reply{display:flex;gap:8px;margin-top:9px}
+  .reply input{flex:1;min-width:0}
+  .answered{margin-top:8px;font-size:13px;color:var(--mint)}
+
+  .sys{text-align:center;font-size:12.5px;color:#6f7681;padding:2px 0}
+
+  input,select{
+    background:var(--panel-2);color:var(--ink);border:1px solid var(--line);
+    border-radius:9px;padding:10px 12px;font:inherit;outline:none;min-width:0;
+  }
+  input:focus,select:focus{border-color:#3d4655}
+  form#composer{
+    position:sticky;bottom:0;display:flex;gap:8px;align-items:center;
+    padding:10px 14px;padding-bottom:calc(10px + env(safe-area-inset-bottom));
+    border-top:1px solid var(--line);background:rgba(20,22,27,.96);backdrop-filter:blur(8px);
+  }
+  form#composer .inner{display:flex;gap:8px;width:100%;max-width:720px;margin:0 auto}
+  #to{max-width:38vw;font-size:14px;color:var(--dim)}
+  #text{flex:1}
+  #send{
+    background:var(--accent);color:#20160a;border:0;border-radius:9px;
+    padding:10px 16px;font-weight:650;cursor:pointer;flex:none;
+  }
+  #send:active{transform:translateY(1px)}
+  .err{color:#ff9b8a;font-size:13px;text-align:center;padding:4px 0}
+  @media (min-width:640px){ .msg{padding:12px 15px} }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg viewBox="0 0 64 24" width="24" height="24" aria-hidden="true">
+      <path d="M4 12h56" stroke="#e2a55b" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="8" cy="12" r="6" fill="#e2a55b"/>
+      <circle cx="32" cy="12" r="6.5" fill="#7bd3a4"/>
+      <circle cx="56" cy="12" r="6" fill="#e2a55b"/>
+    </svg>
+    <span>partyline</span>
+  </div>
+  <div class="live"><span class="dot" id="dot"></span><span id="wholabel">connecting</span></div>
+</header>
+
+<main id="main"><div class="wrap" id="wrap"></div></main>
+
+<form id="composer" autocomplete="off">
+  <div class="inner">
+    <select id="to" aria-label="Send to"></select>
+    <input id="text" placeholder="Say something" enterkeyhint="send" aria-label="Message">
+    <button id="send" type="submit">Send</button>
+  </div>
+</form>
+
+<script>
+(function(){
+  var state = { me:'human', msgs:[], agents:[], lastId:0, stick:true, es:null };
+  var wrap = document.getElementById('wrap');
+  var main = document.getElementById('main');
+  var toSel = document.getElementById('to');
+  var textEl = document.getElementById('text');
+  var dot = document.getElementById('dot');
+  var wholabel = document.getElementById('wholabel');
+
+  function esc(s){ return String(s).replace(/[&<>"']/g, function(c){
+    return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c];
+  }); }
+  function hue(name){ var h=0; for(var i=0;i<name.length;i++){ h=(h*31+name.charCodeAt(i))%360; } return h; }
+  function hhmm(ts){ var d=new Date(ts); if(isNaN(d)) return ''; return d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}); }
+  function nearBottom(){ return main.scrollHeight - main.scrollTop - main.clientHeight < 120; }
+
+  function addMessage(m){
+    if (m.id <= state.lastId) return;
+    state.lastId = m.id;
+    var el;
+    if (m.kind === 'join'){
+      el = document.createElement('div');
+      el.className = 'sys';
+      el.textContent = m.text;
+    } else {
+      el = document.createElement('article');
+      var mine = m.from === state.me;
+      el.className = 'msg' + (mine ? ' mine' : '') + (m.kind === 'question' ? ' q' : '');
+      el.style.setProperty('--h', hue(m.from));
+      var toLabel = m.to === 'all' ? 'everyone' : (m.to === state.me ? 'you' : m.to);
+      var kindLabel = m.kind === 'question' ? '<span class="kind">asks</span>' : '';
+      el.innerHTML =
+        '<div class="meta">' + kindLabel +
+          '<span class="who">' + esc(mine ? 'you' : m.from) + '</span>' +
+          '<span class="to">to ' + esc(toLabel) + '</span>' +
+          '<time>' + hhmm(m.ts) + '</time>' +
+        '</div>' +
+        '<div class="body">' + esc(m.text) + '</div>';
+      if (m.kind === 'question' && !mine) el.appendChild(replyBox(m));
+      if (m.kind === 'answer' && m.reply_to) markAnswered(m.reply_to);
+    }
+    wrap.appendChild(el);
+    if (state.stick) main.scrollTop = main.scrollHeight;
+  }
+
+  function replyBox(q){
+    var f = document.createElement('form');
+    f.className = 'reply';
+    f.dataset.q = String(q.id);
+    f.innerHTML = '<input placeholder="Answer ' + esc(q.from) + '" aria-label="Answer">' +
+                  '<button type="submit">Send</button>';
+    f.addEventListener('submit', function(e){
+      e.preventDefault();
+      var input = f.querySelector('input');
+      var v = input.value.trim();
+      if (!v) return;
+      send({ from: state.me, to: q.from, text: v, kind: 'answer', reply_to: q.id });
+      input.value = '';
+    });
+    return f;
+  }
+
+  function markAnswered(qid){
+    var cards = wrap.querySelectorAll('.msg.q');
+    for (var i=0;i<cards.length;i++){
+      var f = cards[i].querySelector('form.reply');
+      if (f && f.dataset.q == String(qid)) {
+        var done = document.createElement('div');
+        done.className = 'answered';
+        done.textContent = 'answered';
+        f.replaceWith(done);
+      }
+    }
+  }
+
+  function send(payload){
+    fetch('/api/messages', {
+      method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify(payload)
+    }).then(function(r){
+      if (!r.ok) return r.text().then(function(t){ flash(t || ('error ' + r.status)); });
+      state.stick = true;
+    }).catch(function(e){ flash('offline: ' + e.message); });
+  }
+
+  function flash(msg){
+    var el = document.createElement('div');
+    el.className = 'err';
+    el.textContent = msg;
+    wrap.appendChild(el);
+    setTimeout(function(){ el.remove(); }, 4000);
+  }
+
+  function renderAgents(){
+    var names = state.agents.map(function(a){ return a.name; });
+    var current = toSel.value;
+    toSel.innerHTML = '<option value="all">everyone</option>' +
+      names.map(function(n){ return '<option value="' + esc(n) + '">' + esc(n) + '</option>'; }).join('');
+    if (current && (current === 'all' || names.indexOf(current) >= 0)) toSel.value = current;
+    var online = state.agents.filter(function(a){ return a.online; }).map(function(a){ return a.name; });
+    if (online.length){
+      dot.classList.add('on');
+      wholabel.textContent = online.length <= 2 ? online.join(', ') + ' on the line' : online.length + ' agents on the line';
+    } else {
+      dot.classList.remove('on');
+      wholabel.textContent = 'no agents connected';
+    }
+  }
+
+  function connect(){
+    if (state.es) state.es.close();
+    var es = new EventSource('/api/stream?since=' + state.lastId);
+    state.es = es;
+    es.onopen = function(){ dot.classList.add('on'); };
+    es.onmessage = function(e){
+      try { addMessage(JSON.parse(e.data)); } catch(_){}
+    };
+    es.addEventListener('presence', function(e){
+      try {
+        var d = JSON.parse(e.data);
+        if (d.agents) { state.agents = d.agents; renderAgents(); }
+      } catch(_){}
+    });
+    es.onerror = function(){
+      dot.classList.remove('on');
+      wholabel.textContent = 'reconnecting';
+      es.close();
+      setTimeout(connect, 1200);
+    };
+  }
+
+  document.getElementById('composer').addEventListener('submit', function(e){
+    e.preventDefault();
+    var v = textEl.value.trim();
+    if (!v) return;
+    send({ from: state.me, to: toSel.value || 'all', text: v });
+    textEl.value = '';
+    state.stick = true;
+  });
+
+  main.addEventListener('scroll', function(){ state.stick = nearBottom(); });
+
+  fetch('/api/state').then(function(r){ return r.json(); }).then(function(st){
+    state.me = st.me || 'human';
+    state.agents = st.agents || [];
+    renderAgents();
+    (st.messages || []).forEach(addMessage);
+    if (!st.messages.length){
+      var e = document.createElement('div');
+      e.className = 'empty';
+      e.innerHTML = '<b>Nothing has been said yet.</b><br>Start the relay, add an agent with <code>claude mcp add</code>, and say hello.';
+      wrap.appendChild(e);
+    }
+    main.scrollTop = main.scrollHeight;
+    connect();
+  }).catch(function(e){
+    wholabel.textContent = 'cannot reach the relay';
+  });
+})();
+</script>
+</body>
+</html>
