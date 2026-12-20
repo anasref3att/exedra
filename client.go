@@ -245,6 +245,47 @@ func safeName(s string) string {
 	return b.String()
 }
 
+// splitFlags pulls flags out of args wherever they sit, so "say --to x hi" and
+// "say hi --to x" both work and a flag can never end up inside the message.
+// Words are left in order; "--" ends flag parsing.
+func splitFlags(args []string, valueFlags map[string]bool) (flags []string, words []string, err error) {
+	afterSep := false
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if afterSep {
+			words = append(words, a)
+			continue
+		}
+		if a == "--" {
+			afterSep = true
+			continue
+		}
+		if len(a) > 1 && a[0] == '-' {
+			name := strings.TrimLeft(a, "-")
+			if eq := strings.IndexByte(name, '='); eq >= 0 {
+				flags = append(flags, a)
+				continue
+			}
+			long := strings.HasPrefix(a, "--")
+			if !valueFlags[name] {
+				if long {
+					return nil, nil, fmt.Errorf("unknown flag %s (a message that starts with a dash goes after --)", a)
+				}
+				words = append(words, a) // "-5", "-ish": just a word
+				continue
+			}
+			if i+1 >= len(args) {
+				return nil, nil, fmt.Errorf("flag %s needs a value", a)
+			}
+			flags = append(flags, a, args[i+1])
+			i++
+			continue
+		}
+		words = append(words, a)
+	}
+	return flags, words, nil
+}
+
 func cmdSay(args []string) {
 	fs := flag.NewFlagSet("say", flag.ExitOnError)
 	to := fs.String("to", "all", "who to send to: an agent name, all, or human")
@@ -252,10 +293,17 @@ func cmdSay(args []string) {
 	relay := fs.String("url", "", "relay URL")
 	kind := fs.String("kind", "message", "message, question or answer")
 	replyTo := fs.Int64("reply-to", 0, "id of the message you are answering")
-	fs.Parse(args)
+	flagArgs, words, err := splitFlags(args, map[string]bool{
+		"to": true, "name": true, "url": true, "kind": true, "reply-to": true,
+	})
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "partyline say: %v\n", err)
+		os.Exit(2)
+	}
+	fs.Parse(flagArgs)
 	n := pickName(*name)
 	c := NewClient(pickURL(*relay), n, "")
-	text := strings.TrimSpace(strings.Join(fs.Args(), " "))
+	text := strings.TrimSpace(strings.Join(words, " "))
 	if text == "" {
 		if b, err := io.ReadAll(os.Stdin); err == nil {
 			text = strings.TrimSpace(string(b))
