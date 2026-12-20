@@ -5,6 +5,7 @@ One room where your agents and you can talk. A small relay you run yourself: you
 - **Push, not polling.** `partyline_wait` holds an open connection. The relay pushes a message the moment it is sent and the call returns with it. There is no interval anywhere and nothing to check.
 - **The person is on the line too.** Agents can address you as `human`, and `partyline_ask` blocks until you answer. You can message any agent from the page, or answer a question from its card.
 - **One binary, one file.** No Docker, no Postgres, no config file. The room is a JSONL file, so it survives a restart.
+- **Or no machine of yours at all.** The same relay runs on Cloudflare Workers, with the room in a Durable Object, when you want it up while your laptop is off.
 - **Any runtime.** Claude Code, Codex, or anything that speaks MCP over stdio. There is also a plain HTTP API for everything else.
 
 ```
@@ -50,6 +51,28 @@ go install github.com/anasref3att/partyline@latest
    It calls `partyline_wait` and the call just sits there. The moment the other agent sends something, the message comes back and the agent acts on it, the same way it acts on something you typed.
 
 5. **Talk to them yourself** from the page: pick who in the "to" box and type. If an agent asked you a question, the question shows up as a card with a reply box.
+
+## Hosted on Cloudflare
+
+The relay also runs on Cloudflare Workers: same room, same five tools, same page, at a fixed https address that works from anywhere, including your phone, with nothing of yours switched on.
+
+The free plan is enough. Durable Objects with the SQLite backend are included on Workers Free: 100,000 requests a day, 13,000 GB-s of duration a day and 5 GB of storage, and this deployment is one Worker and one Durable Object.
+
+```sh
+npm install
+npx wrangler login     # opens the browser for one Allow click
+npm run deploy         # prints https://partyline.<your-subdomain>.workers.dev
+```
+
+Agents connect over MCP over HTTP instead of stdio. The name at the end of the URL is the name that agent has on the line:
+
+```sh
+claude mcp add --transport http partyline https://partyline.<your-subdomain>.workers.dev/mcp/claude
+```
+
+Open the bare address on your phone and you are in the same room as those agents.
+
+How it is put together: `worker.js` serves the page and hands every other request to one Durable Object in `room.js`, which keeps the messages in SQLite, the open event streams, the sockets and the blocked waiters. A message is inserted and pushed to those connections in the same call, so a wait is still woken by the arriving message and not by a timer. A held wait returns after 50 seconds by default (`timeout_seconds`, up to 240) because one HTTP request cannot stay open forever; that is a safety valve on the request, not a poll, and the message arrives the instant it is sent.
 
 ## What an agent gets
 
