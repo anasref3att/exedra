@@ -29,7 +29,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT INT TERM
 
 echo "partyline: fetching $asset"
-curl -fsSL "$base/$asset" -o "$tmp/partyline"
+curl -fsSL "$base/$asset" -o "$tmp/$asset"
 
 if curl -fsSL "$base/SHA256SUMS" -o "$tmp/SHA256SUMS" 2>/dev/null; then
   line=$(grep " $asset\$" "$tmp/SHA256SUMS" || true)
@@ -40,13 +40,13 @@ if curl -fsSL "$base/SHA256SUMS" -o "$tmp/SHA256SUMS" 2>/dev/null; then
   fi
 fi
 
-chmod +x "$tmp/partyline"
+chmod +x "$tmp/$asset"
 dest=/usr/local/bin
 if [ ! -w "$dest" ]; then
   dest="$HOME/.local/bin"
   mkdir -p "$dest"
 fi
-mv "$tmp/partyline" "$dest/partyline"
+mv "$tmp/$asset" "$dest/partyline"
 
 echo "partyline: installed $dest/partyline"
 case ":$PATH:" in
