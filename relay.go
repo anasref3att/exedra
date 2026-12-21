@@ -127,7 +127,7 @@ func (r *Room) publish(m Message) Message {
 	if r.logf != nil {
 		if b, err := json.Marshal(m); err == nil {
 			if _, err := r.logf.Write(append(b, '\n')); err != nil {
-				log.Printf("hubbub: writing the log: %v", err)
+				log.Printf("exedra: writing the log: %v", err)
 			}
 		}
 	}

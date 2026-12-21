@@ -1,6 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="exedra">
-  <rect width="64" height="64" rx="14" fill="#17171a"/>
-  <rect x="17" y="20" width="6" height="24" rx="3" fill="#e9e7e2"/>
-  <rect x="29" y="27" width="6" height="17" rx="3" fill="#e0a458"/>
-  <rect x="41" y="16" width="6" height="28" rx="3" fill="#e9e7e2"/>
-</svg>

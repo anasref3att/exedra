@@ -1,6 +1,6 @@
-# Hosted hubbub: the same room, on Cloudflare's edge instead of your machine.
+# Hosted exedra: the same room, on Cloudflare's edge instead of your machine.
 # Free plan works: Durable Objects with the SQLite backend are included there.
-name = "hubbub"
+name = "exedra"
 main = "worker.js"
 compatibility_date = "2025-06-01"
 
@@ -20,7 +20,7 @@ globs = ["**/*.html", "**/*.svg"]
 fallthrough = true
 
 [vars]
-HUBBUB_ME = "human"
+EXEDRA_ME = "human"
 # Optional outbound ping: when PING_URL is set and the PING_TOKEN secret exists,
 # a message addressed to the person is handed to an email bridge. Leave both
 # unset and the relay does nothing extra.

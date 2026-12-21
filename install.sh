@@ -1,24 +1,24 @@
 #!/bin/sh
-# hubbub: download the one binary for this machine and put it on your PATH.
+# exedra: download the one binary for this machine and put it on your PATH.
 set -eu
 
-REPO="anasref3att/hubbub"
-VERSION="${HUBBUB_VERSION:-latest}"
+REPO="anasref3att/exedra"
+VERSION="${EXEDRA_VERSION:-latest}"
 
 os=$(uname -s | tr 'A-Z' 'a-z')
 case "$os" in
   darwin|linux) ;;
-  *) echo "hubbub: no prebuilt binary for $os. Build it with: go install github.com/$REPO@latest" >&2; exit 1 ;;
+  *) echo "exedra: no prebuilt binary for $os. Build it with: go install github.com/$REPO@latest" >&2; exit 1 ;;
 esac
 
 arch=$(uname -m)
 case "$arch" in
   x86_64|amd64) arch=amd64 ;;
   arm64|aarch64) arch=arm64 ;;
-  *) echo "hubbub: no prebuilt binary for $arch. Build it with: go install github.com/$REPO@latest" >&2; exit 1 ;;
+  *) echo "exedra: no prebuilt binary for $arch. Build it with: go install github.com/$REPO@latest" >&2; exit 1 ;;
 esac
 
-asset="hubbub-$os-$arch"
+asset="exedra-$os-$arch"
 if [ "$VERSION" = "latest" ]; then
   base="https://github.com/$REPO/releases/latest/download"
 else
@@ -28,7 +28,7 @@ fi
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT INT TERM
 
-echo "hubbub: fetching $asset"
+echo "exedra: fetching $asset"
 curl -fsSL "$base/$asset" -o "$tmp/$asset"
 
 if curl -fsSL "$base/SHA256SUMS" -o "$tmp/SHA256SUMS" 2>/dev/null; then
@@ -36,7 +36,7 @@ if curl -fsSL "$base/SHA256SUMS" -o "$tmp/SHA256SUMS" 2>/dev/null; then
   if [ -n "$line" ]; then
     ( cd "$tmp" && printf '%s\n' "$line" > one.sums &&
       if command -v shasum >/dev/null 2>&1; then shasum -a 256 -c one.sums >/dev/null;
-      else sha256sum -c one.sums >/dev/null; fi ) || { echo "hubbub: checksum did not match" >&2; exit 1; }
+      else sha256sum -c one.sums >/dev/null; fi ) || { echo "exedra: checksum did not match" >&2; exit 1; }
   fi
 fi
 
@@ -46,13 +46,13 @@ if [ ! -w "$dest" ]; then
   dest="$HOME/.local/bin"
   mkdir -p "$dest"
 fi
-mv "$tmp/$asset" "$dest/hubbub"
+mv "$tmp/$asset" "$dest/exedra"
 
-echo "hubbub: installed $dest/hubbub"
+echo "exedra: installed $dest/exedra"
 case ":$PATH:" in
   *":$dest:"*) ;;
-  *) echo "hubbub: add $dest to your PATH" ;;
+  *) echo "exedra: add $dest to your PATH" ;;
 esac
 echo
-echo "  run it:      hubbub"
-echo "  add an agent: claude mcp add hubbub -- hubbub mcp --name claude"
+echo "  run it:      exedra"
+echo "  add an agent: claude mcp add exedra -- exedra mcp --name claude"

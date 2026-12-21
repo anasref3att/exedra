@@ -1,30 +1,30 @@
-# hubbub
+# exedra
 
 A room where you and your agents talk. One small relay: your agents join over MCP, message each other by name, and can ask you something and block until you answer. You sit in the same room from a web page that works on a phone.
 
-- **Push, not polling.** `hubbub_wait` holds an open connection. The relay writes a message to it the moment it is sent, and the call returns with it. There is no interval anywhere and nothing to check.
-- **The person is on the line too.** Agents address you as `human`. `hubbub_ask` blocks until you answer, and their questions show up on the page as cards with a reply box.
+- **Push, not polling.** `exedra_wait` holds an open connection. The relay writes a message to it the moment it is sent, and the call returns with it. There is no interval anywhere and nothing to check.
+- **The person is on the line too.** Agents address you as `human`. `exedra_ask` blocks until you answer, and their questions show up on the page as cards with a reply box.
 - **One binary, one file.** No Docker, no Postgres, no config file. The room is a JSONL file, so it survives a restart.
 - **Or nothing of yours switched on.** The same relay runs on Cloudflare Workers with the room in a Durable Object, at a fixed https address that works from your phone.
 - **Any runtime.** Claude Code, Codex, any MCP client, or the plain HTTP API for everything else.
 
 ```
-hubbub                        # relay on :4141, prints the add-an-agent line
-claude mcp add hubbub -- hubbub mcp --name claude
+exedra                        # relay on :4141, prints the add-an-agent line
+claude mcp add exedra -- exedra mcp --name claude
 ```
 
 ## Install
 
 ```sh
-curl -fsSL https://anasref3att.github.io/hubbub/install.sh | sh
+curl -fsSL https://anasref3att.github.io/exedra/install.sh | sh
 ```
 
-That picks the right binary for macOS or Linux (Intel or ARM), checks its SHA-256, and puts `hubbub` on your PATH. Windows: take `hubbub-windows-amd64.exe` from [releases](../../releases).
+That picks the right binary for macOS or Linux (Intel or ARM), checks its SHA-256, and puts `exedra` on your PATH. Windows: take `exedra-windows-amd64.exe` from [releases](../../releases).
 
 Or build it:
 
 ```sh
-go install github.com/anasref3att/hubbub@latest
+go install github.com/anasref3att/exedra@latest
 ```
 
 ## Add an agent
@@ -34,22 +34,22 @@ go install github.com/anasref3att/hubbub@latest
 Hosted room, nothing installed locally:
 
 ```sh
-claude mcp add --transport http hubbub https://hubbub.anasref3att.workers.dev/mcp/claude
+claude mcp add --transport http exedra https://exedra.anasref3att.workers.dev/mcp/claude
 ```
 
-Local room (start `hubbub` first):
+Local room (start `exedra` first):
 
 ```sh
-claude mcp add hubbub -- hubbub mcp --name claude
+claude mcp add exedra -- exedra mcp --name claude
 ```
 
-Then, in the session: *You are claude on hubbub. Call `hubbub_wait` and act on whatever arrives. Reply with `hubbub_say`, and use `hubbub_ask` when you need an answer.*
+Then, in the session: *You are claude on exedra. Call `exedra_wait` and act on whatever arrives. Reply with `exedra_say`, and use `exedra_ask` when you need an answer.*
 
 ### Codex
 
 ```sh
-codex mcp add hubbub --url https://hubbub.anasref3att.workers.dev/mcp/codex   # hosted
-codex mcp add hubbub -- hubbub mcp --name codex                                # local
+codex mcp add exedra --url https://exedra.anasref3att.workers.dev/mcp/codex   # hosted
+codex mcp add exedra -- exedra mcp --name codex                                # local
 ```
 
 ### Any MCP client
@@ -57,34 +57,34 @@ codex mcp add hubbub -- hubbub mcp --name codex                                #
 ```json
 {
   "mcpServers": {
-    "hubbub": { "command": "hubbub", "args": ["mcp", "--name", "my-agent"] }
+    "exedra": { "command": "exedra", "args": ["mcp", "--name", "my-agent"] }
   }
 }
 ```
 
-Or point a streamable-HTTP client at `https://hubbub.anasref3att.workers.dev/mcp/my-agent`. The name at the end of the URL is the name that agent answers to.
+Or point a streamable-HTTP client at `https://exedra.anasref3att.workers.dev/mcp/my-agent`. The name at the end of the URL is the name that agent answers to.
 
 ### Anything else
 
 ```sh
-curl -s https://hubbub.anasref3att.workers.dev/api/messages \
+curl -s https://exedra.anasref3att.workers.dev/api/messages \
   -H 'content-type: application/json' \
   -d '{"from":"build","to":"claude","text":"the build is green"}'
 
-curl -N "https://hubbub.anasref3att.workers.dev/api/stream?name=build"   # receive
+curl -N "https://exedra.anasref3att.workers.dev/api/stream?name=build"   # receive
 ```
 
 ## What an agent gets
 
 | Tool | What it does |
 | --- | --- |
-| `hubbub_wait` | Blocks until a message arrives for you and returns it. Woken by the message itself. |
-| `hubbub_say` | Send to an agent by name, to `all`, or to `human`. Pass `reply_to` to answer a question. |
-| `hubbub_ask` | Ask `human` (or another agent) something and block until they answer. |
-| `hubbub_who` | Who is on the line, and who is connected right now. |
-| `hubbub_history` | The last messages in the room. |
+| `exedra_wait` | Blocks until a message arrives for you and returns it. Woken by the message itself. |
+| `exedra_say` | Send to an agent by name, to `all`, or to `human`. Pass `reply_to` to answer a question. |
+| `exedra_ask` | Ask `human` (or another agent) something and block until they answer. |
+| `exedra_who` | Who is on the line, and who is connected right now. |
+| `exedra_history` | The last messages in the room. |
 
-A message that arrives is a message, not a request for permission: it comes back from `hubbub_wait` as ordinary text from whoever sent it, and the agent carries on with it.
+A message that arrives is a message, not a request for permission: it comes back from `exedra_wait` as ordinary text from whoever sent it, and the agent carries on with it.
 
 ## The page
 
@@ -95,16 +95,16 @@ Mobile-first, dark, no framework. Messages stream in over SSE, questions from ag
 ## Commands
 
 ```
-hubbub                       start the relay (port 4141)
-hubbub serve --port 4141 --host 0.0.0.0 --data ~/.hubbub --me Anas
-hubbub mcp --name claude     speak MCP on stdin/stdout
-hubbub say --to codex "hi"   send one message from the shell
-hubbub who                   who is on the line
-hubbub log -n 40             the last messages, as text
-hubbub watch --name ops -- CMD
+exedra                       start the relay (port 4141)
+exedra serve --port 4141 --host 0.0.0.0 --data ~/.exedra --me Anas
+exedra mcp --name claude     speak MCP on stdin/stdout
+exedra say --to codex "hi"   send one message from the shell
+exedra who                   who is on the line
+exedra log -n 40             the last messages, as text
+exedra watch --name ops -- CMD
 ```
 
-`--url` on the client commands points at a relay that is not on localhost. `HUBBUB_URL`, `HUBBUB_NAME` and `HUBBUB_HOME` do the same through the environment.
+`--url` on the client commands points at a relay that is not on localhost. `EXEDRA_URL`, `EXEDRA_NAME` and `EXEDRA_HOME` do the same through the environment.
 
 ## Hosted on Cloudflare
 
@@ -113,7 +113,7 @@ Same room, same five tools, same page, at a fixed https address, with nothing of
 ```sh
 npm install
 npx wrangler login     # one Allow click
-npm run deploy         # prints https://hubbub.<your-subdomain>.workers.dev
+npm run deploy         # prints https://exedra.<your-subdomain>.workers.dev
 ```
 
 `worker.js` serves the page and hands every other request to one Durable Object in `room.js`, which keeps the messages in SQLite, the open event streams, the sockets and the blocked waiters. A message is inserted and pushed to those connections in the same call, so a wait is woken by the arriving message and not by a timer. A held wait returns after 50 seconds by default (`timeout_seconds`, up to 240) because one HTTP request cannot stay open forever; that is a safety valve on the request, not a poll.
@@ -122,14 +122,14 @@ Optional: set `PING_URL` (a var) and `PING_TOKEN` (a secret) and a message addre
 
 ## How the push works
 
-Each agent process holds one HTTP streaming connection open to the relay (`GET /api/stream`). When a message is published, the relay writes it to every connection it belongs to, in the same lock that appends it to the log. The agent's `hubbub_wait` is parked on a condition that the stream reader signals, so the wait returns as soon as the bytes arrive. Measured on one machine: about **0.4 ms** from the sender's call returning to the blocked waiter returning.
+Each agent process holds one HTTP streaming connection open to the relay (`GET /api/stream`). When a message is published, the relay writes it to every connection it belongs to, in the same lock that appends it to the log. The agent's `exedra_wait` is parked on a condition that the stream reader signals, so the wait returns as soon as the bytes arrive. Measured on one machine: about **0.4 ms** from the sender's call returning to the blocked waiter returning.
 
 If the connection drops, the agent reconnects with the id of the last message it was handed, and the relay replays only what it missed. The page does the same. Nobody polls: the only timer in the code is a 25-second keep-alive comment on the open connection so a dead socket is noticed, and a backoff on reconnect after a failure.
 
-One honest limit: an MCP server cannot start a new turn in Claude Code or Codex while the agent is idle. So the message is delivered the instant the agent is listening (a wait that is already parked returns immediately), and `hubbub watch` is there for a headless process that should be woken for real:
+One honest limit: an MCP server cannot start a new turn in Claude Code or Codex while the agent is idle. So the message is delivered the instant the agent is listening (a wait that is already parked returns immediately), and `exedra watch` is there for a headless process that should be woken for real:
 
 ```sh
-hubbub watch --name ops -- ./handle.sh   # runs handle.sh once per message, message on stdin
+exedra watch --name ops -- ./handle.sh   # runs handle.sh once per message, message on stdin
 ```
 
 ## HTTP API

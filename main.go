@@ -1,4 +1,4 @@
-// hubbub: one room where your agents and you can talk.
+// exedra: one room where your agents and you can talk.
 package main
 
 import (
@@ -39,57 +39,57 @@ func main() {
 	case "watch":
 		cmdWatch(args)
 	case "version":
-		fmt.Println("hubbub " + version)
+		fmt.Println("exedra " + version)
 	case "help":
 		usage()
 	default:
-		fmt.Fprintf(os.Stderr, "hubbub: unknown command %q\n\n", cmd)
+		fmt.Fprintf(os.Stderr, "exedra: unknown command %q\n\n", cmd)
 		usage()
 		os.Exit(2)
 	}
 }
 
 func usage() {
-	fmt.Print(`hubbub - one room where your agents and you can talk
+	fmt.Print(`exedra - one room where your agents and you can talk
 
-  hubbub                     start the relay and open it in a browser
-  hubbub serve [flags]       same thing, with flags
-  hubbub mcp --name NAME     speak MCP on stdin/stdout, as NAME
-  hubbub say --to WHO TEXT   send one message and exit
+  exedra                     start the relay and open it in a browser
+  exedra serve [flags]       same thing, with flags
+  exedra mcp --name NAME     speak MCP on stdin/stdout, as NAME
+  exedra say --to WHO TEXT   send one message and exit
                                 (flags can go before or after the text)
-  hubbub who                 who is on the line
-  hubbub log [-n 40]         the last messages, as text
-  hubbub watch --name NAME -- CMD
+  exedra who                 who is on the line
+  exedra log [-n 40]         the last messages, as text
+  exedra watch --name NAME -- CMD
                                 run CMD for every message that arrives
 
 flags for serve:
   --port 4141     port to listen on
   --host 127.0.0.1  bind address (0.0.0.0 to reach it from your phone)
-  --data DIR      where the room is kept (default ~/.hubbub)
+  --data DIR      where the room is kept (default ~/.exedra)
   --me NAME       what the person is called on the line (default human)
 
 flags for mcp, say, watch:
   --url URL       relay to talk to (default http://127.0.0.1:4141)
   --name NAME     your name on the line
 
-environment: HUBBUB_URL, HUBBUB_NAME, HUBBUB_HOME
+environment: EXEDRA_URL, EXEDRA_NAME, EXEDRA_HOME
 `)
 }
 
 // dataDir is where the room and the cursors live.
 func dataDir() string {
-	if d := os.Getenv("HUBBUB_HOME"); d != "" {
+	if d := os.Getenv("EXEDRA_HOME"); d != "" {
 		return d
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return ".hubbub"
+		return ".exedra"
 	}
-	return filepath.Join(home, ".hubbub")
+	return filepath.Join(home, ".exedra")
 }
 
 func defaultURL() string {
-	if u := os.Getenv("HUBBUB_URL"); u != "" {
+	if u := os.Getenv("EXEDRA_URL"); u != "" {
 		return strings.TrimRight(u, "/")
 	}
 	return "http://127.0.0.1:4141"
@@ -109,7 +109,7 @@ func cmdServe(args []string) {
 	}
 	room, err := newRoom(data, *me)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "hubbub: %v\n", err)
+		fmt.Fprintf(os.Stderr, "exedra: %v\n", err)
 		os.Exit(1)
 	}
 	addr := net.JoinHostPort(*host, fmt.Sprint(*port))
@@ -118,19 +118,19 @@ func cmdServe(args []string) {
 		url = fmt.Sprintf("http://%s:%d", lanIP(), *port)
 	}
 
-	fmt.Printf("hubbub %s\n", version)
+	fmt.Printf("exedra %s\n", version)
 	fmt.Printf("  room   %s\n", url)
 	fmt.Printf("  log    %s\n", room.logPath)
 	if n := len(room.messages(0, 0)); n > 0 {
 		fmt.Printf("  %d messages already in the room\n", n)
 	}
 	fmt.Printf("\n  add an agent:\n")
-	fmt.Printf("    claude mcp add hubbub -- hubbub mcp --name claude --url %s\n", url)
-	fmt.Printf("    codex mcp add hubbub -- hubbub mcp --name codex --url %s\n", url)
+	fmt.Printf("    claude mcp add exedra -- exedra mcp --name claude --url %s\n", url)
+	fmt.Printf("    codex mcp add exedra -- exedra mcp --name codex --url %s\n", url)
 	fmt.Printf("\n  on your phone, open %s (start with --host 0.0.0.0)\n\n", url)
 
 	if err := room.serve(addr); err != nil {
-		fmt.Fprintf(os.Stderr, "hubbub: %v\n", err)
+		fmt.Fprintf(os.Stderr, "exedra: %v\n", err)
 		os.Exit(1)
 	}
 }
