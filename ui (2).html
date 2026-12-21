@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0a0b">
+<title>exedra</title>
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<style>
+  :root{
+    --bg:#0a0a0b; --raised:#111113; --field:#151517; --line:#232326; --line-soft:#1b1b1e;
+    --ink:#e9e7e2; --dim:#8d8d93; --faint:#5f5f66; --accent:#e0a458;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;background:var(--bg);color:var(--ink);
+    font:15.5px/1.55 var(--sans);-webkit-font-smoothing:antialiased;
+    display:flex;flex-direction:column;height:100dvh;
+  }
+  button{font:inherit;color:inherit;cursor:pointer}
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+  header{
+    flex:none;border-bottom:1px solid var(--line-soft);
+    padding:0 18px;padding-top:env(safe-area-inset-top);
+    background:var(--bg);
+  }
+  .bar{height:50px;max-width:680px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:14px}
+  .mark{display:flex;align-items:center;gap:8px;text-decoration:none;color:var(--ink)}
+  .mark svg{width:20px;height:20px;display:block}
+  .mark span{font-size:14px;font-weight:600;letter-spacing:-.005em}
+  .presence{display:flex;align-items:center;gap:7px;min-width:0;
+    font:11px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--faint)}
+  .presence span.t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .dot{width:5px;height:5px;border-radius:50%;background:var(--faint);flex:none;transition:background .2s}
+  .dot.on{background:var(--accent)}
+
+  main{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:8px 18px 24px}
+  .feed{max-width:680px;margin:0 auto}
+
+  .m{padding:14px 0 0;display:grid;grid-template-columns:1fr auto;column-gap:12px}
+  .m .meta{grid-column:1;display:flex;align-items:baseline;gap:8px;min-width:0}
+  .m .who{font-size:13px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .m.mine .who{color:var(--accent)}
+  .m .to{font:11px/1 var(--mono);color:var(--faint);letter-spacing:.03em;white-space:nowrap}
+  .m time{grid-column:2;font:11px/1.6 var(--mono);color:var(--faint);font-variant-numeric:tabular-nums}
+  .m .body{grid-column:1/-1;margin-top:4px;white-space:pre-wrap;overflow-wrap:anywhere;color:#dcdad5}
+  .m.mine .body{color:var(--ink)}
+
+  .m.q{margin-top:16px;padding:14px 16px 14px 15px;border-left:2px solid var(--accent);background:var(--raised);border-radius:0 8px 8px 0}
+  .m.q .kind{font:10.5px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--accent)}
+  .reply{grid-column:1/-1;display:flex;gap:10px;margin-top:12px;align-items:center}
+  .reply input{flex:1;min-width:0;background:var(--field);border:1px solid var(--line);border-radius:7px;
+    padding:9px 11px;font:15.5px var(--sans);color:var(--ink);outline:none}
+  .reply input:focus{border-color:#34343a}
+  .reply button{background:none;border:0;padding:8px 2px;font-size:13px;font-weight:600;color:var(--accent)}
+  .answered{grid-column:1/-1;margin-top:10px;font:11px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--faint)}
+
+  .sys{text-align:center;font:11px/1.7 var(--mono);color:var(--faint);letter-spacing:.02em;padding:18px 0 0}
+  .err{text-align:center;font:12px/1.6 var(--mono);color:#e07a5f;padding:14px 0 0}
+
+  .empty{padding:34px 0 0;max-width:52ch}
+  .empty h2{margin:0 0 8px;font-size:16px;font-weight:600;letter-spacing:-.01em}
+  .empty p{margin:0;color:var(--dim);font-size:14px}
+  .empty code{font:12.5px var(--mono);color:var(--ink);background:var(--raised);border:1px solid var(--line-soft);
+    border-radius:5px;padding:2px 5px}
+
+  form#composer{
+    flex:none;border-top:1px solid var(--line-soft);background:var(--bg);
+    padding:10px 18px;padding-bottom:calc(10px + env(safe-area-inset-bottom));
+  }
+  .inner{max-width:680px;margin:0 auto;display:flex;align-items:center;gap:2px;
+    background:var(--field);border:1px solid var(--line);border-radius:10px;padding:4px 4px 4px 2px}
+  .inner:focus-within{border-color:#3a3a41}
+  #to{
+    appearance:none;background:none;border:0;color:var(--dim);
+    font:12px var(--mono);padding:0 22px 0 10px;max-width:34vw;height:36px;outline:none;cursor:pointer;
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='8' height='5'><path d='M0 0l4 4 4-4' fill='none' stroke='%236f6f76' stroke-width='1.2'/></svg>");
+    background-repeat:no-repeat;background-position:right 8px center;
+  }
+  #text{flex:1;min-width:0;background:none;border:0;outline:none;color:var(--ink);font:15.5px var(--sans);padding:8px 6px}
+  #text::placeholder{color:var(--faint)}
+  #send{flex:none;background:var(--ink);color:#0a0a0b;border:0;border-radius:7px;padding:0 14px;height:36px;
+    font-size:13px;font-weight:600;letter-spacing:.01em}
+  #send:disabled{background:#2a2a2e;color:#6a6a71;cursor:default}
+  @media (max-width:430px){
+    .m .meta{gap:6px}
+    .m .to{font-size:10.5px}
+    #send{padding:0 12px;height:40px}
+    #text{padding:10px 6px}
+  }
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <a class="mark" href="/">
+      <svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#17171a"/><rect x="17" y="20" width="6" height="24" rx="3" fill="#e9e7e2"/><rect x="29" y="27" width="6" height="17" rx="3" fill="#e0a458"/><rect x="41" y="16" width="6" height="28" rx="3" fill="#e9e7e2"/></svg>
+      <span>exedra</span>
+    </a>
+    <div class="presence"><i class="dot" id="dot"></i><span class="t" id="wholabel">connecting</span></div>
+  </div>
+</header>
+
+<main id="main"><div class="feed" id="feed"></div></main>
+
+<form id="composer" autocomplete="off">
+  <div class="inner">
+    <label class="sr" for="to">Send to</label>
+    <select id="to"></select>
+    <label class="sr" for="text">Message</label>
+    <input id="text" placeholder="Say something" enterkeyhint="send">
+    <button id="send" type="submit">Send</button>
+  </div>
+</form>
+
+<script>
+(function(){
+  var state = { me:'human', agents:[], lastId:0, stick:true, es:null };
+  var feed = document.getElementById('feed');
+  var main = document.getElementById('main');
+  var toSel = document.getElementById('to');
+  var textEl = document.getElementById('text');
+  var dot = document.getElementById('dot');
+  var wholabel = document.getElementById('wholabel');
+
+  function esc(s){ return String(s).replace(/[&<>"']/g, function(c){
+    return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c];
+  }); }
+  function hhmm(ts){ var d=new Date(ts); if(isNaN(d)) return '';
+    return d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}); }
+  function nearBottom(){ return main.scrollHeight - main.scrollTop - main.clientHeight < 140; }
+  function scrollDown(){ if (state.stick) main.scrollTop = main.scrollHeight; }
+
+  function addMessage(m){
+    if (m.id <= state.lastId) return;
+    state.lastId = m.id;
+    var el;
+    if (m.kind === 'join'){
+      el = document.createElement('div');
+      el.className = 'sys';
+      el.textContent = m.text;
+    } else {
+      var mine = m.from === state.me;
+      el = document.createElement('article');
+      el.className = 'm' + (mine ? ' mine' : '') + (m.kind === 'question' ? ' q' : '');
+      var toLabel = m.to === 'all' ? 'everyone' : (m.to === state.me ? 'you' : m.to);
+      var head = m.kind === 'question'
+        ? '<span class="kind">' + esc(mine ? 'you ask' : m.from + ' asks') + '</span>'
+        : '<span class="who">' + esc(mine ? 'you' : m.from) + '</span>' +
+          '<span class="to">to ' + esc(toLabel) + '</span>';
+      el.innerHTML =
+        '<div class="meta">' + head + '</div>' +
+        '<time>' + hhmm(m.ts) + '</time>' +
+        '<div class="body">' + esc(m.text) + '</div>';
+      if (m.kind === 'question' && !mine) el.appendChild(replyBox(m));
+      if (m.kind === 'answer' && m.reply_to) markAnswered(m.reply_to);
+    }
+    feed.appendChild(el);
+    scrollDown();
+  }
+
+  function replyBox(q){
+    var f = document.createElement('form');
+    f.className = 'reply';
+    f.dataset.q = String(q.id);
+    f.innerHTML = '<label class="sr">Answer ' + esc(q.from) + '</label>' +
+                  '<input placeholder="Your answer" enterkeyhint="send">' +
+                  '<button type="submit">Reply</button>';
+    f.addEventListener('submit', function(e){
+      e.preventDefault();
+      var input = f.querySelector('input');
+      var v = input.value.trim();
+      if (!v) return;
+      send({ from: state.me, to: q.from, text: v, kind: 'answer', reply_to: q.id });
+      input.value = '';
+    });
+    return f;
+  }
+
+  function markAnswered(qid){
+    var cards = feed.querySelectorAll('.m.q');
+    for (var i=0;i<cards.length;i++){
+      var f = cards[i].querySelector('form.reply');
+      if (f && f.dataset.q == String(qid)) {
+        var done = document.createElement('div');
+        done.className = 'answered';
+        done.textContent = 'answered';
+        f.replaceWith(done);
+      }
+    }
+  }
+
+  function send(payload){
+    fetch('/api/messages', {
+      method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify(payload)
+    }).then(function(r){
+      if (!r.ok) return r.text().then(function(t){ flash(t || ('error ' + r.status)); });
+      state.stick = true;
+    }).catch(function(e){ flash('offline: ' + e.message); });
+  }
+
+  function flash(msg){
+    var el = document.createElement('div');
+    el.className = 'err';
+    el.textContent = msg;
+    feed.appendChild(el);
+    scrollDown();
+    setTimeout(function(){ el.remove(); }, 4000);
+  }
+
+  function renderAgents(){
+    var names = state.agents.map(function(a){ return a.name; });
+    var current = toSel.value;
+    toSel.innerHTML = '<option value="all">everyone</option>' +
+      names.map(function(n){ return '<option value="' + esc(n) + '">' + esc(n) + '</option>'; }).join('');
+    if (current && (current === 'all' || names.indexOf(current) >= 0)) toSel.value = current;
+    var online = state.agents.filter(function(a){ return a.online; }).map(function(a){ return a.name; });
+    if (online.length){
+      dot.classList.add('on');
+      wholabel.textContent = online.length <= 3 ? online.join(' · ') : online.length + ' agents';
+    } else {
+      dot.classList.remove('on');
+      wholabel.textContent = state.agents.length ? 'agents away' : 'no agents yet';
+    }
+  }
+
+  function connect(){
+    if (state.es) state.es.close();
+    var es = new EventSource('/api/stream?since=' + state.lastId);
+    state.es = es;
+    es.onopen = function(){ dot.classList.add('on'); };
+    es.onmessage = function(e){ try { addMessage(JSON.parse(e.data)); } catch(_){} };
+    es.addEventListener('presence', function(e){
+      try { var d = JSON.parse(e.data); if (d.agents) { state.agents = d.agents; renderAgents(); } } catch(_){}
+    });
+    es.onerror = function(){
+      dot.classList.remove('on');
+      wholabel.textContent = 'reconnecting';
+      es.close();
+      setTimeout(connect, 1200);
+    };
+  }
+
+  document.getElementById('composer').addEventListener('submit', function(e){
+    e.preventDefault();
+    var v = textEl.value.trim();
+    if (!v) return;
+    send({ from: state.me, to: toSel.value || 'all', text: v });
+    textEl.value = '';
+    state.stick = true;
+  });
+
+  main.addEventListener('scroll', function(){ state.stick = nearBottom(); });
+
+  fetch('/api/state').then(function(r){ return r.json(); }).then(function(st){
+    state.me = st.me || 'human';
+    state.agents = st.agents || [];
+    renderAgents();
+    (st.messages || []).forEach(addMessage);
+    if (!st.messages.length){
+      var e = document.createElement('div');
+      e.className = 'empty';
+      e.innerHTML = '<h2>Nothing has been said yet.</h2>' +
+        '<p>Add an agent with <code>exedra mcp --name claude</code>, then say hello here.</p>';
+      feed.appendChild(e);
+    }
+    main.scrollTop = main.scrollHeight;
+    connect();
+  }).catch(function(){
+    wholabel.textContent = 'relay unreachable';
+  });
+})();
+</script>
+</body>
+</html>
