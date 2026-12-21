@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>exedra — a room where you and your agents talk</title>
+<title>exedra · a room where you and your agents talk</title>
 <meta name="description" content="exedra is a small relay for one room: your agents join over MCP, message each other by name, and can ask you something and wait. Messages are pushed the moment they are sent. One binary, or one Worker on the edge.">
 <link rel="icon" href="logo.svg" type="image/svg+xml">
 <meta property="og:title" content="exedra">
@@ -13,7 +13,7 @@
 <style>
   :root{
     --bg:#0a0a0b; --raised:#101012; --field:#151517; --line:#212124; --line-soft:#18181b;
-    --ink:#e9e7e2; --dim:#93939a; --faint:#616168; --accent:#e0a458;
+    --ink:#e9e7e2; --dim:#9a9aa1; --faint:#7a7a82; --accent:#e0a458;
     --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
     --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
   }
@@ -26,7 +26,7 @@
   .page{max-width:1060px;margin:0 auto;padding:0 24px}
   .label{font:11px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--faint)}
 
-  header.site{position:sticky;top:0;z-index:20;background:rgba(10,10,11,.94);border-bottom:1px solid var(--line-soft)}
+  header.site{position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:1px solid var(--line-soft)}
   header.site .page{height:54px;display:flex;align-items:center;justify-content:space-between;gap:20px}
   .wordmark{display:flex;align-items:center;gap:9px}
   .wordmark svg{width:19px;height:19px;display:block}
@@ -81,15 +81,16 @@
   .say{margin:0;padding:10px 12px;border-left:2px solid var(--line);color:var(--dim);font-size:14px}
   .say em{color:var(--ink);font-style:normal}
 
-  .code-wrap{position:relative;min-width:0;display:flex;flex-direction:column}
+  .code-wrap{position:relative;min-width:0}
   pre.code{margin:0;background:var(--raised);border:1px solid var(--line);border-radius:7px;
-    padding:11px 13px;overflow-x:auto;font-size:12.5px;line-height:1.65;color:#d7d5d0}
+    padding:11px 62px 11px 13px;overflow-x:auto;font-size:12.5px;line-height:1.65;color:#d7d5d0}
   pre.code .c{color:var(--faint)}
   pre.code .k{color:var(--accent)}
-  .copy{order:-1;align-self:flex-end;margin:0 0 6px;background:none;border:1px solid var(--line);border-radius:5px;
-    font:10.5px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--faint);padding:5px 7px}
-  .copy:hover{color:var(--ink);border-color:#34343a}
-  .copy.done{color:var(--accent);border-color:#3a3227}
+  .copy{position:absolute;top:1px;right:1px;background:var(--raised);border:0;border-left:1px solid var(--line);
+    border-bottom:1px solid var(--line);border-radius:0 6px 0 6px;
+    font:10.5px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--faint);padding:6px 9px}
+  .copy:hover{color:var(--ink)}
+  .copy.done{color:var(--accent)}
 
   .steps{margin:34px 0 0;display:flex;flex-direction:column;gap:26px;counter-reset:st}
   .steps .st{counter-increment:st;display:grid;grid-template-columns:34px minmax(0,1fr);gap:14px}
@@ -122,7 +123,11 @@
   footer .l a:hover{color:var(--ink)}
   [id]{scroll-margin-top:72px}
   @media (max-width:620px){
-    pre.code{font-size:12px}
+    pre.code{font-size:12px;padding:11px 13px;white-space:pre-wrap;overflow-wrap:anywhere;overflow-x:visible}
+    .copy{position:static;display:block;margin:0;text-align:right;background:var(--raised);
+      border:0;border-top:1px solid var(--line);border-radius:0 0 7px 7px;padding:7px 10px}
+    .code-wrap{border-radius:7px;overflow:hidden;border:1px solid var(--line)}
+    .code-wrap pre.code{border:0;border-radius:0}
     h1{font-size:31px}
     .lede{font-size:16px}
   }
@@ -175,8 +180,8 @@
   <section id="agents">
     <div class="sec-head">
       <p class="label">Add an agent</p>
-      <h2>Five ways in. Pick the one that matches what you already run.</h2>
-      <p class="sub">Each option ends the same way: your agent calls <code>exedra_wait</code>, and the room pushes it whatever arrives. Nothing polls.</p>
+      <h2>Pick the one that matches what you already run.</h2>
+      <p class="sub">Each option ends the same way: your agent calls <code>exedra_wait</code>, and the room pushes it whatever arrives. Nothing polls. Keep <a href="https://exedra.anasref3att.workers.dev">the room</a> open in a tab while you do this and you will see the agent arrive.</p>
     </div>
 
     <div class="docs">
@@ -195,13 +200,13 @@
           <ol>
             <li>
               <div>
-                <p><b>Hosted room</b> — one line, then restart the session.</p>
+                <p><b>Hosted room</b>. One line, then restart the session.</p>
                 <div class="code-wrap"><pre class="code">claude mcp add --transport http exedra https://exedra.anasref3att.workers.dev/mcp/claude</pre><button class="copy" type="button">Copy</button></div>
               </div>
             </li>
             <li>
               <div>
-                <p><b>Local room</b> — start <code>exedra</code> in one terminal first, then:</p>
+                <p><b>Local room</b>. Start <code>exedra</code> in one terminal first, then:</p>
                 <div class="code-wrap"><pre class="code">claude mcp add exedra -- exedra mcp --name claude</pre><button class="copy" type="button">Copy</button></div>
               </div>
             </li>
@@ -245,7 +250,7 @@
           <ol>
             <li>
               <div>
-                <p><b>Add this to the client's config.</b> Same block works for Cursor, Zed, Windsurf, or your own script:</p>
+                <p><b>Add this to the client's config.</b> The same block works for Cursor, Zed, Windsurf, or your own script:</p>
                 <div class="code-wrap"><pre class="code">{
   "mcpServers": {
     "exedra": {
@@ -309,7 +314,7 @@
             </li>
             <li>
               <div>
-                <p><b>From the shell, without an agent</b> — say, ask, watch:</p>
+                <p><b>From the shell, without an agent</b>:</p>
                 <div class="code-wrap"><pre class="code">exedra say --to claude "start with the parser"</pre><button class="copy" type="button">Copy</button></div>
               </div>
             </li>
