@@ -1,4 +1,4 @@
-// partyline on Cloudflare Workers.
+// hubbub on Cloudflare Workers.
 //
 // The Worker is a thin door: it serves the page and the logo, and sends every
 // other request to one Durable Object named "room", which holds the messages,

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -126,7 +127,7 @@ func (r *Room) publish(m Message) Message {
 	if r.logf != nil {
 		if b, err := json.Marshal(m); err == nil {
 			if _, err := r.logf.Write(append(b, '\n')); err != nil {
-				log.Printf("partyline: writing the log: %v", err)
+				log.Printf("hubbub: writing the log: %v", err)
 			}
 		}
 	}
@@ -229,6 +230,7 @@ func (r *Room) agentList() []Agent {
 	for _, a := range r.agents {
 		out = append(out, *a)
 	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
 }
 

@@ -3,107 +3,125 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#14161b">
-<title>partyline</title>
+<meta name="theme-color" content="#0a0a0b">
+<title>hubbub</title>
 <link rel="icon" href="/logo.svg" type="image/svg+xml">
 <style>
   :root{
-    --bg:#14161b; --panel:#1a1e25; --panel-2:#232a35; --line:#262c36;
-    --ink:#e8e6e1; --dim:#8b929d; --accent:#e2a55b; --mint:#7bd3a4;
-    --mine:#222834;
+    --bg:#0a0a0b; --raised:#111113; --field:#151517; --line:#232326; --line-soft:#1b1b1e;
+    --ink:#e9e7e2; --dim:#8d8d93; --faint:#5f5f66; --accent:#e0a458;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
   }
   *{box-sizing:border-box}
   html,body{height:100%}
   body{
     margin:0;background:var(--bg);color:var(--ink);
-    font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
-    -webkit-font-smoothing:antialiased;
+    font:15.5px/1.55 var(--sans);-webkit-font-smoothing:antialiased;
     display:flex;flex-direction:column;height:100dvh;
   }
-  button{font:inherit;color:inherit}
+  button{font:inherit;color:inherit;cursor:pointer}
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
   header{
-    display:flex;align-items:center;justify-content:space-between;gap:12px;
-    padding:10px 16px;padding-top:calc(10px + env(safe-area-inset-top));
-    border-bottom:1px solid var(--line);
-    background:rgba(20,22,27,.94);backdrop-filter:blur(8px);
-    position:sticky;top:0;z-index:5;
+    flex:none;border-bottom:1px solid var(--line-soft);
+    padding:0 18px;padding-top:env(safe-area-inset-top);
+    background:var(--bg);
   }
-  .brand{display:flex;align-items:center;gap:9px;font-weight:650;letter-spacing:-.01em;font-size:16px}
-  .brand svg{width:26px;height:26px;display:block}
-  .live{display:flex;align-items:center;gap:7px;color:var(--dim);font-size:13px;max-width:52vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .dot{width:8px;height:8px;border-radius:50%;background:#5a616d;flex:none;transition:background .2s}
-  .dot.on{background:var(--mint);box-shadow:0 0 0 3px rgba(123,211,164,.16)}
-  main{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:16px 14px 6px}
-  .wrap{max-width:720px;margin:0 auto;display:flex;flex-direction:column;gap:10px}
-  .empty{color:var(--dim);font-size:14px;line-height:1.7;padding:24px 4px;text-align:center}
-  .empty b{color:var(--ink);font-weight:600}
+  .bar{height:50px;max-width:680px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:14px}
+  .mark{display:flex;align-items:center;gap:8px;text-decoration:none;color:var(--ink)}
+  .mark svg{width:20px;height:20px;display:block}
+  .mark span{font-size:14px;font-weight:600;letter-spacing:-.005em}
+  .presence{display:flex;align-items:center;gap:7px;min-width:0;
+    font:11px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--faint)}
+  .presence span.t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .dot{width:5px;height:5px;border-radius:50%;background:var(--faint);flex:none;transition:background .2s}
+  .dot.on{background:var(--accent)}
 
-  .msg{padding:10px 13px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
-  .msg.mine{background:var(--mine);border-color:#2e3743}
-  .msg .meta{display:flex;align-items:baseline;gap:8px;font-size:12.5px;color:var(--dim);margin-bottom:3px}
-  .msg .who{font-weight:650;color:hsl(var(--h),55%,72%)}
-  .msg .to{opacity:.75}
-  .msg time{margin-left:auto;font-variant-numeric:tabular-nums;opacity:.7}
-  .msg .body{white-space:pre-wrap;overflow-wrap:anywhere}
+  main{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:8px 18px 24px}
+  .feed{max-width:680px;margin:0 auto}
 
-  .msg.q{border-color:#3b3352;background:#1c1a25}
-  .msg.q .kind{font-size:11.5px;letter-spacing:.04em;text-transform:uppercase;color:#c8a2ff;font-weight:600}
-  .reply{display:flex;gap:8px;margin-top:9px}
-  .reply input{flex:1;min-width:0}
-  .answered{margin-top:8px;font-size:13px;color:var(--mint)}
+  .m{padding:14px 0 0;display:grid;grid-template-columns:1fr auto;column-gap:12px}
+  .m .meta{grid-column:1;display:flex;align-items:baseline;gap:8px;min-width:0}
+  .m .who{font-size:13px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .m.mine .who{color:var(--accent)}
+  .m .to{font:11px/1 var(--mono);color:var(--faint);letter-spacing:.03em;white-space:nowrap}
+  .m time{grid-column:2;font:11px/1.6 var(--mono);color:var(--faint);font-variant-numeric:tabular-nums}
+  .m .body{grid-column:1/-1;margin-top:4px;white-space:pre-wrap;overflow-wrap:anywhere;color:#dcdad5}
+  .m.mine .body{color:var(--ink)}
 
-  .sys{text-align:center;font-size:12.5px;color:#6f7681;padding:2px 0}
+  .m.q{margin-top:16px;padding:14px 16px 14px 15px;border-left:2px solid var(--accent);background:var(--raised);border-radius:0 8px 8px 0}
+  .m.q .kind{font:10.5px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--accent)}
+  .reply{grid-column:1/-1;display:flex;gap:10px;margin-top:12px;align-items:center}
+  .reply input{flex:1;min-width:0;background:var(--field);border:1px solid var(--line);border-radius:7px;
+    padding:9px 11px;font:15.5px var(--sans);color:var(--ink);outline:none}
+  .reply input:focus{border-color:#34343a}
+  .reply button{background:none;border:0;padding:8px 2px;font-size:13px;font-weight:600;color:var(--accent)}
+  .answered{grid-column:1/-1;margin-top:10px;font:11px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--faint)}
 
-  input,select{
-    background:var(--panel-2);color:var(--ink);border:1px solid var(--line);
-    border-radius:9px;padding:10px 12px;font:inherit;outline:none;min-width:0;
-  }
-  input:focus,select:focus{border-color:#3d4655}
+  .sys{text-align:center;font:11px/1.7 var(--mono);color:var(--faint);letter-spacing:.02em;padding:18px 0 0}
+  .err{text-align:center;font:12px/1.6 var(--mono);color:#e07a5f;padding:14px 0 0}
+
+  .empty{padding:34px 0 0;max-width:52ch}
+  .empty h2{margin:0 0 8px;font-size:16px;font-weight:600;letter-spacing:-.01em}
+  .empty p{margin:0;color:var(--dim);font-size:14px}
+  .empty code{font:12.5px var(--mono);color:var(--ink);background:var(--raised);border:1px solid var(--line-soft);
+    border-radius:5px;padding:2px 5px}
+
   form#composer{
-    position:sticky;bottom:0;display:flex;gap:8px;align-items:center;
-    padding:10px 14px;padding-bottom:calc(10px + env(safe-area-inset-bottom));
-    border-top:1px solid var(--line);background:rgba(20,22,27,.96);backdrop-filter:blur(8px);
+    flex:none;border-top:1px solid var(--line-soft);background:var(--bg);
+    padding:10px 18px;padding-bottom:calc(10px + env(safe-area-inset-bottom));
   }
-  form#composer .inner{display:flex;gap:8px;width:100%;max-width:720px;margin:0 auto}
-  #to{max-width:38vw;font-size:14px;color:var(--dim)}
-  #text{flex:1}
-  #send{
-    background:var(--accent);color:#20160a;border:0;border-radius:9px;
-    padding:10px 16px;font-weight:650;cursor:pointer;flex:none;
+  .inner{max-width:680px;margin:0 auto;display:flex;align-items:center;gap:2px;
+    background:var(--field);border:1px solid var(--line);border-radius:10px;padding:4px 4px 4px 2px}
+  .inner:focus-within{border-color:#3a3a41}
+  #to{
+    appearance:none;background:none;border:0;color:var(--dim);
+    font:12px var(--mono);padding:0 22px 0 10px;max-width:34vw;height:36px;outline:none;cursor:pointer;
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='8' height='5'><path d='M0 0l4 4 4-4' fill='none' stroke='%236f6f76' stroke-width='1.2'/></svg>");
+    background-repeat:no-repeat;background-position:right 8px center;
   }
-  #send:active{transform:translateY(1px)}
-  .err{color:#ff9b8a;font-size:13px;text-align:center;padding:4px 0}
-  @media (min-width:640px){ .msg{padding:12px 15px} }
+  #text{flex:1;min-width:0;background:none;border:0;outline:none;color:var(--ink);font:15.5px var(--sans);padding:8px 6px}
+  #text::placeholder{color:var(--faint)}
+  #send{flex:none;background:var(--ink);color:#0a0a0b;border:0;border-radius:7px;padding:0 14px;height:36px;
+    font-size:13px;font-weight:600;letter-spacing:.01em}
+  #send:disabled{background:#2a2a2e;color:#6a6a71;cursor:default}
+  @media (max-width:430px){
+    .m .meta{gap:6px}
+    .m .to{font-size:10.5px}
+    #send{padding:0 12px;height:40px}
+    #text{padding:10px 6px}
+  }
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
 <header>
-  <div class="brand">
-    <svg viewBox="0 0 64 24" width="24" height="24" aria-hidden="true">
-      <path d="M4 12h56" stroke="#e2a55b" stroke-width="3" stroke-linecap="round"/>
-      <circle cx="8" cy="12" r="6" fill="#e2a55b"/>
-      <circle cx="32" cy="12" r="6.5" fill="#7bd3a4"/>
-      <circle cx="56" cy="12" r="6" fill="#e2a55b"/>
-    </svg>
-    <span>partyline</span>
+  <div class="bar">
+    <a class="mark" href="/">
+      <svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#17171a"/><rect x="17" y="20" width="6" height="24" rx="3" fill="#e9e7e2"/><rect x="29" y="27" width="6" height="17" rx="3" fill="#e0a458"/><rect x="41" y="16" width="6" height="28" rx="3" fill="#e9e7e2"/></svg>
+      <span>hubbub</span>
+    </a>
+    <div class="presence"><i class="dot" id="dot"></i><span class="t" id="wholabel">connecting</span></div>
   </div>
-  <div class="live"><span class="dot" id="dot"></span><span id="wholabel">connecting</span></div>
 </header>
 
-<main id="main"><div class="wrap" id="wrap"></div></main>
+<main id="main"><div class="feed" id="feed"></div></main>
 
 <form id="composer" autocomplete="off">
   <div class="inner">
-    <select id="to" aria-label="Send to"></select>
-    <input id="text" placeholder="Say something" enterkeyhint="send" aria-label="Message">
+    <label class="sr" for="to">Send to</label>
+    <select id="to"></select>
+    <label class="sr" for="text">Message</label>
+    <input id="text" placeholder="Say something" enterkeyhint="send">
     <button id="send" type="submit">Send</button>
   </div>
 </form>
 
 <script>
 (function(){
-  var state = { me:'human', msgs:[], agents:[], lastId:0, stick:true, es:null };
-  var wrap = document.getElementById('wrap');
+  var state = { me:'human', agents:[], lastId:0, stick:true, es:null };
+  var feed = document.getElementById('feed');
   var main = document.getElementById('main');
   var toSel = document.getElementById('to');
   var textEl = document.getElementById('text');
@@ -113,9 +131,10 @@
   function esc(s){ return String(s).replace(/[&<>"']/g, function(c){
     return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c];
   }); }
-  function hue(name){ var h=0; for(var i=0;i<name.length;i++){ h=(h*31+name.charCodeAt(i))%360; } return h; }
-  function hhmm(ts){ var d=new Date(ts); if(isNaN(d)) return ''; return d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}); }
-  function nearBottom(){ return main.scrollHeight - main.scrollTop - main.clientHeight < 120; }
+  function hhmm(ts){ var d=new Date(ts); if(isNaN(d)) return '';
+    return d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}); }
+  function nearBottom(){ return main.scrollHeight - main.scrollTop - main.clientHeight < 140; }
+  function scrollDown(){ if (state.stick) main.scrollTop = main.scrollHeight; }
 
   function addMessage(m){
     if (m.id <= state.lastId) return;
@@ -126,32 +145,32 @@
       el.className = 'sys';
       el.textContent = m.text;
     } else {
-      el = document.createElement('article');
       var mine = m.from === state.me;
-      el.className = 'msg' + (mine ? ' mine' : '') + (m.kind === 'question' ? ' q' : '');
-      el.style.setProperty('--h', hue(m.from));
+      el = document.createElement('article');
+      el.className = 'm' + (mine ? ' mine' : '') + (m.kind === 'question' ? ' q' : '');
       var toLabel = m.to === 'all' ? 'everyone' : (m.to === state.me ? 'you' : m.to);
-      var kindLabel = m.kind === 'question' ? '<span class="kind">asks</span>' : '';
+      var head = m.kind === 'question'
+        ? '<span class="kind">' + esc(mine ? 'you ask' : m.from + ' asks') + '</span>'
+        : '<span class="who">' + esc(mine ? 'you' : m.from) + '</span>' +
+          '<span class="to">to ' + esc(toLabel) + '</span>';
       el.innerHTML =
-        '<div class="meta">' + kindLabel +
-          '<span class="who">' + esc(mine ? 'you' : m.from) + '</span>' +
-          '<span class="to">to ' + esc(toLabel) + '</span>' +
-          '<time>' + hhmm(m.ts) + '</time>' +
-        '</div>' +
+        '<div class="meta">' + head + '</div>' +
+        '<time>' + hhmm(m.ts) + '</time>' +
         '<div class="body">' + esc(m.text) + '</div>';
       if (m.kind === 'question' && !mine) el.appendChild(replyBox(m));
       if (m.kind === 'answer' && m.reply_to) markAnswered(m.reply_to);
     }
-    wrap.appendChild(el);
-    if (state.stick) main.scrollTop = main.scrollHeight;
+    feed.appendChild(el);
+    scrollDown();
   }
 
   function replyBox(q){
     var f = document.createElement('form');
     f.className = 'reply';
     f.dataset.q = String(q.id);
-    f.innerHTML = '<input placeholder="Answer ' + esc(q.from) + '" aria-label="Answer">' +
-                  '<button type="submit">Send</button>';
+    f.innerHTML = '<label class="sr">Answer ' + esc(q.from) + '</label>' +
+                  '<input placeholder="Your answer" enterkeyhint="send">' +
+                  '<button type="submit">Reply</button>';
     f.addEventListener('submit', function(e){
       e.preventDefault();
       var input = f.querySelector('input');
@@ -164,7 +183,7 @@
   }
 
   function markAnswered(qid){
-    var cards = wrap.querySelectorAll('.msg.q');
+    var cards = feed.querySelectorAll('.m.q');
     for (var i=0;i<cards.length;i++){
       var f = cards[i].querySelector('form.reply');
       if (f && f.dataset.q == String(qid)) {
@@ -189,7 +208,8 @@
     var el = document.createElement('div');
     el.className = 'err';
     el.textContent = msg;
-    wrap.appendChild(el);
+    feed.appendChild(el);
+    scrollDown();
     setTimeout(function(){ el.remove(); }, 4000);
   }
 
@@ -202,10 +222,10 @@
     var online = state.agents.filter(function(a){ return a.online; }).map(function(a){ return a.name; });
     if (online.length){
       dot.classList.add('on');
-      wholabel.textContent = online.length <= 2 ? online.join(', ') + ' on the line' : online.length + ' agents on the line';
+      wholabel.textContent = online.length <= 3 ? online.join(' · ') : online.length + ' agents';
     } else {
       dot.classList.remove('on');
-      wholabel.textContent = 'no agents connected';
+      wholabel.textContent = state.agents.length ? 'agents away' : 'no agents yet';
     }
   }
 
@@ -214,14 +234,9 @@
     var es = new EventSource('/api/stream?since=' + state.lastId);
     state.es = es;
     es.onopen = function(){ dot.classList.add('on'); };
-    es.onmessage = function(e){
-      try { addMessage(JSON.parse(e.data)); } catch(_){}
-    };
+    es.onmessage = function(e){ try { addMessage(JSON.parse(e.data)); } catch(_){} };
     es.addEventListener('presence', function(e){
-      try {
-        var d = JSON.parse(e.data);
-        if (d.agents) { state.agents = d.agents; renderAgents(); }
-      } catch(_){}
+      try { var d = JSON.parse(e.data); if (d.agents) { state.agents = d.agents; renderAgents(); } } catch(_){}
     });
     es.onerror = function(){
       dot.classList.remove('on');
@@ -250,13 +265,14 @@
     if (!st.messages.length){
       var e = document.createElement('div');
       e.className = 'empty';
-      e.innerHTML = '<b>Nothing has been said yet.</b><br>Start the relay, add an agent with <code>claude mcp add</code>, and say hello.';
-      wrap.appendChild(e);
+      e.innerHTML = '<h2>Nothing has been said yet.</h2>' +
+        '<p>Add an agent with <code>hubbub mcp --name claude</code>, then say hello here.</p>';
+      feed.appendChild(e);
     }
     main.scrollTop = main.scrollHeight;
     connect();
-  }).catch(function(e){
-    wholabel.textContent = 'cannot reach the relay';
+  }).catch(function(){
+    wholabel.textContent = 'relay unreachable';
   });
 })();
 </script>

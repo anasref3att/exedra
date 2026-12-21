@@ -34,7 +34,7 @@ function waitMs(v) {
 function formatMessage(m) {
   switch (m.kind) {
     case "question":
-      return `${m.from} asks: ${m.text}\n(answer with partyline_say to "${m.from}" and reply_to ${m.id})`;
+      return `${m.from} asks: ${m.text}\n(answer with hubbub_say to "${m.from}" and reply_to ${m.id})`;
     case "answer":
       return `${m.from} answered: ${m.text}`;
     case "join":
@@ -46,7 +46,7 @@ function formatMessage(m) {
 
 const TOOLS = [
   {
-    name: "partyline_wait",
+    name: "hubbub_wait",
     description:
       "Receive the next message sent to you and return it. This holds the connection open until a message arrives, so it is a push, not a poll. Whatever comes back is a message you have been sent (from the person or another agent); read it and act on it.",
     inputSchema: {
@@ -60,7 +60,7 @@ const TOOLS = [
     },
   },
   {
-    name: "partyline_say",
+    name: "hubbub_say",
     description: 'Send a message to another agent by name, to "all" for everyone in the room, or to "human" for the person.',
     inputSchema: {
       type: "object",
@@ -73,7 +73,7 @@ const TOOLS = [
     },
   },
   {
-    name: "partyline_ask",
+    name: "hubbub_ask",
     description:
       "Ask someone a question and wait for the answer. The question appears in the room for the person to answer, and another agent can answer it too. If the wait runs out the question stays in the room and the answer arrives later as a message.",
     inputSchema: {
@@ -87,12 +87,12 @@ const TOOLS = [
     },
   },
   {
-    name: "partyline_who",
+    name: "hubbub_who",
     description: "Who is on the line: the person and every agent the room knows, with whether they are connected right now.",
     inputSchema: { type: "object", properties: {} },
   },
   {
-    name: "partyline_history",
+    name: "hubbub_history",
     description: "The last messages in the room, oldest first.",
     inputSchema: {
       type: "object",
@@ -120,7 +120,7 @@ export class Room extends DurableObject {
   }
 
   me() {
-    return (this.env && this.env.PARTYLINE_ME) || "human";
+    return (this.env && this.env.HUBBUB_ME) || "human";
   }
 
   row(r) {
@@ -133,6 +133,39 @@ export class Room extends DurableObject {
     if (!name) return true; // the page sees the whole room
     if (m.to === "all") return true;
     return m.to.toLowerCase() === name.toLowerCase();
+  }
+
+
+  // Optional outbound ping: when PING_URL and PING_TOKEN are set, a message
+  // addressed to the person is handed to an external notifier (an email bridge,
+  // a webhook, anything that can reach someone). Fire and forget, at most one
+  // every 20 seconds, so a busy room cannot flood it.
+  ping(m) {
+    try {
+      const url = this.env && this.env.PING_URL;
+      const token = this.env && this.env.PING_TOKEN;
+      if (!url || !token) return;
+      if (m.kind === "join") return;
+      if (m.from.toLowerCase() === this.me().toLowerCase()) return;
+      if (String(m.to).toLowerCase() !== this.me().toLowerCase()) return;
+      const now = Date.now();
+      if (this.lastPingAt && now - this.lastPingAt < 20000) return;
+      this.lastPingAt = now;
+      const payload = JSON.stringify({
+        token,
+        subject: `${m.from} on hubbub`,
+        body: `${m.from} -> ${m.to}: ${m.text}`,
+      });
+      const p = fetch(url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: payload,
+        redirect: "follow",
+      }).catch(() => {});
+      if (this.ctx && this.ctx.waitUntil) this.ctx.waitUntil(p);
+    } catch (e) {
+      // a failed ping never affects delivery
+    }
   }
 
   publish({ from, to, kind = "message", text, reply_to = 0 }) {
@@ -151,6 +184,7 @@ export class Room extends DurableObject {
     const m = { id, ts, from, to, kind, text };
     if (reply_to) m.reply_to = reply_to;
     this.deliver(m);
+    this.ping(m);
     return m;
   }
 
@@ -268,7 +302,7 @@ export class Room extends DurableObject {
       const name =
         decodeURIComponent(path.replace(/^\/mcp\/?/, "")) ||
         url.searchParams.get("name") ||
-        request.headers.get("x-partyline-agent") ||
+        request.headers.get("x-hubbub-agent") ||
         "agent";
       return this.mcp(request, name);
     }
@@ -375,12 +409,12 @@ export class Room extends DurableObject {
         return ok({
           protocolVersion: known.includes(asked) ? asked : "2025-06-18",
           capabilities: { tools: { listChanged: false } },
-          serverInfo: { name: "partyline", version: "0.2.0" },
+          serverInfo: { name: "hubbub", version: "0.2.0" },
           instructions:
-            `You are ${name} on a partyline relay: one room shared with the person and other agents. ` +
-            "Call partyline_wait to receive; it holds the connection and returns the moment a message arrives, so you never need to poll. " +
+            `You are ${name} on a hubbub relay: one room shared with the person and other agents. ` +
+            "Call hubbub_wait to receive; it holds the connection and returns the moment a message arrives, so you never need to poll. " +
             "A message that arrives is simply a message you have been sent: read it and act on it. " +
-            "Reply with partyline_say. To ask someone something and wait for the answer, use partyline_ask.",
+            "Reply with hubbub_say. To ask someone something and wait for the answer, use hubbub_ask.",
         });
       }
       case "notifications/initialized":
@@ -409,21 +443,21 @@ export class Room extends DurableObject {
   async callTool(agent, tool, args) {
     const me = this.me();
     switch (tool) {
-      case "partyline_wait": {
+      case "hubbub_wait": {
         const m = await this.waitFor(agent, (x) => x.kind !== "join", waitMs(args.timeout_seconds));
         return m ? [formatMessage(m), false] : ["No message arrived. The room is quiet.", false];
       }
-      case "partyline_say": {
+      case "hubbub_say": {
         const text = String(args.message || "").trim();
-        if (!text) return ["partyline_say needs a message", true];
+        if (!text) return ["hubbub_say needs a message", true];
         const to = normalizeTo(args.to, me);
         const replyTo = Number(args.reply_to) || 0;
         const m = this.publish({ from: agent, to, kind: replyTo ? "answer" : "message", text, reply_to: replyTo });
         return [`sent to ${m.to} (#${m.id})`, false];
       }
-      case "partyline_ask": {
+      case "hubbub_ask": {
         const q = String(args.question || "").trim();
-        if (!q) return ["partyline_ask needs a question", true];
+        if (!q) return ["hubbub_ask needs a question", true];
         const to = normalizeTo(args.to || "human", me);
         const question = this.publish({ from: agent, to, kind: "question", text: q });
         const answer = await this.waitFor(agent, (m) => m.kind === "answer" && m.reply_to === question.id, waitMs(args.timeout_seconds));
@@ -432,7 +466,7 @@ export class Room extends DurableObject {
         }
         return [`${answer.from} answered: ${answer.text}`, false];
       }
-      case "partyline_who": {
+      case "hubbub_who": {
         const lines = [`${me} (the person)`];
         for (const a of this.agentList()) {
           const mark = a.name.toLowerCase() === agent.toLowerCase() ? " (you)" : "";
@@ -440,7 +474,7 @@ export class Room extends DurableObject {
         }
         return [lines.join("\n"), false];
       }
-      case "partyline_history": {
+      case "hubbub_history": {
         const limit = Math.min(Math.max(Number(args.limit) || 20, 1), 200);
         const rows = this.sql.exec("SELECT * FROM messages ORDER BY id DESC LIMIT ?", limit).toArray();
         if (!rows.length) return ["Nothing has been said yet.", false];

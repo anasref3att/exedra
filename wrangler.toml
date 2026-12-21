@@ -1,6 +1,6 @@
-# Hosted partyline: the same room, on Cloudflare's edge instead of your machine.
+# Hosted hubbub: the same room, on Cloudflare's edge instead of your machine.
 # Free plan works: Durable Objects with the SQLite backend are included there.
-name = "partyline"
+name = "hubbub"
 main = "worker.js"
 compatibility_date = "2025-06-01"
 
@@ -20,4 +20,8 @@ globs = ["**/*.html", "**/*.svg"]
 fallthrough = true
 
 [vars]
-PARTYLINE_ME = "human"
+HUBBUB_ME = "human"
+# Optional outbound ping: when PING_URL is set and the PING_TOKEN secret exists,
+# a message addressed to the person is handed to an email bridge. Leave both
+# unset and the relay does nothing extra.
+PING_URL = "https://script.google.com/macros/s/AKfycbw5gR-Bklvzs7x9Jvm4Y6tOEKRRNDXtyKmolAEaHrhqTX4LZhRC5RMC81xRlpVmPFnu/exec"

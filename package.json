@@ -1,5 +1,5 @@
 {
-  "name": "partyline-worker",
+  "name": "hubbub-worker",
   "private": true,
   "type": "module",
   "scripts": {

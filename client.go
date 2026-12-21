@@ -297,11 +297,15 @@ func cmdSay(args []string) {
 		"to": true, "name": true, "url": true, "kind": true, "reply-to": true,
 	})
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "partyline say: %v\n", err)
+		fmt.Fprintf(os.Stderr, "hubbub say: %v\n", err)
 		os.Exit(2)
 	}
 	fs.Parse(flagArgs)
-	n := pickName(*name)
+	// From a shell the sender is the person at the keyboard, not the hostname.
+	n := *name
+	if n == "" {
+		n = "human"
+	}
 	c := NewClient(pickURL(*relay), n, "")
 	text := strings.TrimSpace(strings.Join(words, " "))
 	if text == "" {
@@ -310,12 +314,12 @@ func cmdSay(args []string) {
 		}
 	}
 	if text == "" {
-		fmt.Fprintln(os.Stderr, "partyline say: nothing to say")
+		fmt.Fprintln(os.Stderr, "hubbub say: nothing to say")
 		os.Exit(2)
 	}
 	m, err := c.Send(*to, text, *kind, *replyTo)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "partyline say: %v\n", err)
+		fmt.Fprintf(os.Stderr, "hubbub say: %v\n", err)
 		os.Exit(1)
 	}
 	fmt.Printf("#%d -> %s\n", m.ID, m.To)
@@ -330,7 +334,7 @@ func cmdWho(args []string) {
 		Agents []Agent `json:"agents"`
 	}
 	if err := NewClient(pickURL(*relay), "", "").get("/api/agents", &out); err != nil {
-		fmt.Fprintf(os.Stderr, "partyline who: %v\n", err)
+		fmt.Fprintf(os.Stderr, "hubbub who: %v\n", err)
 		os.Exit(1)
 	}
 	fmt.Printf("%s (the person)\n", out.Me)
@@ -350,7 +354,7 @@ func cmdLog(args []string) {
 	fs.Parse(args)
 	var st stateReply
 	if err := NewClient(pickURL(*relay), "", "").get(fmt.Sprintf("/api/state?limit=%d", *n), &st); err != nil {
-		fmt.Fprintf(os.Stderr, "partyline log: %v\n", err)
+		fmt.Fprintf(os.Stderr, "hubbub log: %v\n", err)
 		os.Exit(1)
 	}
 	for _, m := range st.Messages {
@@ -376,17 +380,17 @@ func cmdWatch(args []string) {
 		rest = rest[1:]
 	}
 	if len(rest) == 0 {
-		fmt.Fprintln(os.Stderr, "partyline watch: give a command after --")
+		fmt.Fprintln(os.Stderr, "hubbub watch: give a command after --")
 		os.Exit(2)
 	}
 	n := pickName(*name)
 	c := NewClient(pickURL(*relay), n, cursorFile(n))
 	ctx := context.Background()
 	if err := c.Join(); err != nil {
-		fmt.Fprintf(os.Stderr, "partyline watch: %v\n", err)
+		fmt.Fprintf(os.Stderr, "hubbub watch: %v\n", err)
 		os.Exit(1)
 	}
-	fmt.Fprintf(os.Stderr, "partyline: %s listening as %q\n", c.base, n)
+	fmt.Fprintf(os.Stderr, "hubbub: %s listening as %q\n", c.base, n)
 	go c.Run(ctx)
 	queue := make(chan Message, 64)
 	c.onMsg = func(m Message) { queue <- m }
@@ -399,13 +403,13 @@ func cmdWatch(args []string) {
 		cmd.Stdout = os.Stdout
 		cmd.Stderr = os.Stderr
 		cmd.Env = append(os.Environ(),
-			"PARTYLINE_FROM="+m.From,
-			"PARTYLINE_TO="+m.To,
-			"PARTYLINE_ID="+strconv.FormatInt(m.ID, 10),
-			"PARTYLINE_KIND="+m.Kind,
+			"HUBBUB_FROM="+m.From,
+			"HUBBUB_TO="+m.To,
+			"HUBBUB_ID="+strconv.FormatInt(m.ID, 10),
+			"HUBBUB_KIND="+m.Kind,
 		)
 		if err := cmd.Run(); err != nil {
-			fmt.Fprintf(os.Stderr, "partyline: %v\n", err)
+			fmt.Fprintf(os.Stderr, "hubbub: %v\n", err)
 		}
 		c.setCursor(m.ID)
 	}
@@ -415,7 +419,7 @@ func pickName(flagValue string) string {
 	if flagValue != "" {
 		return flagValue
 	}
-	if v := os.Getenv("PARTYLINE_NAME"); v != "" {
+	if v := os.Getenv("HUBBUB_NAME"); v != "" {
 		return v
 	}
 	h, err := os.Hostname()

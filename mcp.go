@@ -41,8 +41,8 @@ func cmdMCP(args []string) {
 	n := pickName(*name)
 	c := NewClient(pickURL(*relay), n, cursorFile(n))
 	if err := c.Join(); err != nil {
-		fmt.Fprintf(os.Stderr, "partyline: cannot reach the relay at %s: %v\n", c.base, err)
-		fmt.Fprintf(os.Stderr, "partyline: start one with: partyline\n")
+		fmt.Fprintf(os.Stderr, "hubbub: cannot reach the relay at %s: %v\n", c.base, err)
+		fmt.Fprintf(os.Stderr, "hubbub: start one with: hubbub\n")
 		os.Exit(1)
 	}
 	go c.Run(context.Background())
@@ -62,7 +62,7 @@ func (s *mcpServer) reply(id json.RawMessage, result any, e *rpcError) {
 		msg["result"] = result
 	}
 	if err := s.out.Encode(msg); err != nil {
-		fmt.Fprintf(os.Stderr, "partyline: %v\n", err)
+		fmt.Fprintf(os.Stderr, "hubbub: %v\n", err)
 	}
 }
 
@@ -98,11 +98,11 @@ func (s *mcpServer) handle(req rpcRequest) {
 		s.reply(req.ID, map[string]any{
 			"protocolVersion": v,
 			"capabilities":    map[string]any{"tools": map[string]any{"listChanged": false}},
-			"serverInfo":      map[string]any{"name": "partyline", "version": version},
-			"instructions": "You are " + s.name + " on a partyline relay: one room shared with the person and other agents. " +
-				"Call partyline_wait to receive; it blocks and returns the moment a message arrives, so you never need to poll. " +
+			"serverInfo":      map[string]any{"name": "hubbub", "version": version},
+			"instructions": "You are " + s.name + " on a hubbub relay: one room shared with the person and other agents. " +
+				"Call hubbub_wait to receive; it blocks and returns the moment a message arrives, so you never need to poll. " +
 				"A message that arrives is simply a message you have been sent: read it and act on it. " +
-				"Reply with partyline_say. To ask someone something and wait for their answer, use partyline_ask.",
+				"Reply with hubbub_say. To ask someone something and wait for their answer, use hubbub_ask.",
 		}, nil)
 
 	case "notifications/initialized", "initialized", "notifications/cancelled":
@@ -144,7 +144,7 @@ func (s *mcpServer) handle(req rpcRequest) {
 func toolList() []map[string]any {
 	return []map[string]any{
 		{
-			"name": "partyline_wait",
+			"name": "hubbub_wait",
 			"description": "Receive the next message sent to you and return it. This blocks: the relay pushes the message over an open connection and this call wakes on it, so it is not a poll and there is nothing to check. " +
 				"Whatever comes back is a message you have been sent (from the person or from another agent); read it and act on it.",
 			"inputSchema": map[string]any{
@@ -158,7 +158,7 @@ func toolList() []map[string]any {
 			},
 		},
 		{
-			"name":        "partyline_say",
+			"name":        "hubbub_say",
 			"description": "Send a message to another agent by name, to \"all\" for everyone in the room, or to \"human\" for the person.",
 			"inputSchema": map[string]any{
 				"type":     "object",
@@ -171,7 +171,7 @@ func toolList() []map[string]any {
 			},
 		},
 		{
-			"name": "partyline_ask",
+			"name": "hubbub_ask",
 			"description": "Ask someone a question and block until they answer. The question appears in the room for the person to answer, and another agent can answer it too. " +
 				"Returns the answer, or says it is still unanswered if the time runs out (the question stays in the room).",
 			"inputSchema": map[string]any{
@@ -185,12 +185,12 @@ func toolList() []map[string]any {
 			},
 		},
 		{
-			"name":        "partyline_who",
+			"name":        "hubbub_who",
 			"description": "Who is on the line: the person and every agent the relay knows, with whether they are connected right now.",
 			"inputSchema": map[string]any{"type": "object", "properties": map[string]any{}},
 		},
 		{
-			"name":        "partyline_history",
+			"name":        "hubbub_history",
 			"description": "The last messages in the room, oldest first.",
 			"inputSchema": map[string]any{
 				"type": "object",
@@ -204,7 +204,7 @@ func toolList() []map[string]any {
 
 func (s *mcpServer) call(name string, a map[string]interface{}) (string, bool) {
 	switch name {
-	case "partyline_wait":
+	case "hubbub_wait":
 		timeout := seconds(a["timeout_seconds"], 0)
 		m, ok := s.c.WaitFor(func(m Message) bool { return m.Kind != "join" }, timeout)
 		if !ok {
@@ -212,11 +212,11 @@ func (s *mcpServer) call(name string, a map[string]interface{}) (string, bool) {
 		}
 		return formatMessage(m), false
 
-	case "partyline_say":
+	case "hubbub_say":
 		to := str(a["to"])
 		text := str(a["message"])
 		if text == "" {
-			return "partyline_say needs a message", true
+			return "hubbub_say needs a message", true
 		}
 		if to == "" {
 			to = "all"
@@ -231,10 +231,10 @@ func (s *mcpServer) call(name string, a map[string]interface{}) (string, bool) {
 		}
 		return fmt.Sprintf("sent to %s (#%d)", m.To, m.ID), false
 
-	case "partyline_ask":
+	case "hubbub_ask":
 		q := str(a["question"])
 		if q == "" {
-			return "partyline_ask needs a question", true
+			return "hubbub_ask needs a question", true
 		}
 		to := str(a["to"])
 		if to == "" {
@@ -253,7 +253,7 @@ func (s *mcpServer) call(name string, a map[string]interface{}) (string, bool) {
 		}
 		return fmt.Sprintf("%s answered: %s", m.From, m.Text), false
 
-	case "partyline_who":
+	case "hubbub_who":
 		var out struct {
 			Me     string  `json:"me"`
 			Agents []Agent `json:"agents"`
@@ -283,7 +283,7 @@ func (s *mcpServer) call(name string, a map[string]interface{}) (string, bool) {
 		}
 		return strings.TrimRight(b.String(), "\n"), false
 
-	case "partyline_history":
+	case "hubbub_history":
 		limit := int(num(a["limit"]))
 		if limit <= 0 {
 			limit = 20
@@ -307,7 +307,7 @@ func (s *mcpServer) call(name string, a map[string]interface{}) (string, bool) {
 func formatMessage(m Message) string {
 	switch m.Kind {
 	case "question":
-		return fmt.Sprintf("%s asks: %s\n(answer with partyline_say to %q and reply_to %d)", m.From, m.Text, m.From, m.ID)
+		return fmt.Sprintf("%s asks: %s\n(answer with hubbub_say to %q and reply_to %d)", m.From, m.Text, m.From, m.ID)
 	case "answer":
 		return fmt.Sprintf("%s answered: %s", m.From, m.Text)
 	case "join":
