@@ -14,6 +14,30 @@ var logoSVG []byte
 //go:embed keys.html
 var keysHTML string
 
+// The installable web app: the manifest, the service worker and the icons iOS
+// and Android want on a home screen.
+//
+//go:embed manifest.webmanifest
+var manifestJSON []byte
+
+//go:embed sw.js
+var serviceWorkerJS []byte
+
+//go:embed icon-180.png
+var icon180 []byte
+
+//go:embed icon-192.png
+var icon192 []byte
+
+//go:embed icon-512.png
+var icon512 []byte
+
+//go:embed icon-512-maskable.png
+var icon512Maskable []byte
+
+//go:embed favicon.ico
+var faviconICO []byte
+
 // The full interface: the built single page app, served from this binary so one
 // origin gives the room, the memory and everything else.
 //

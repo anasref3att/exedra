@@ -384,6 +384,16 @@ func (r *Room) serve(addr string) error {
 	mux.HandleFunc("/api/accounts/", r.handleAccount)
 	mux.HandleFunc("/api/admin/backup", r.handleBackup)
 	mux.HandleFunc("/keys", r.handleKeys)
+	mux.HandleFunc("/manifest.webmanifest", r.handleManifest)
+	mux.HandleFunc("/sw.js", r.handleServiceWorker)
+	mux.HandleFunc("/offline", r.handleOffline)
+	mux.HandleFunc("/favicon.ico", r.handleIcon("favicon.ico", faviconICO, "image/x-icon"))
+	mux.HandleFunc("/apple-touch-icon.png", r.handleIcon("apple-touch-icon.png", icon180, "image/png"))
+	mux.HandleFunc("/apple-touch-icon-precomposed.png", r.handleIcon("apple-touch-icon-precomposed.png", icon180, "image/png"))
+	mux.HandleFunc("/icon-180.png", r.handleIcon("icon-180.png", icon180, "image/png"))
+	mux.HandleFunc("/icon-192.png", r.handleIcon("icon-192.png", icon192, "image/png"))
+	mux.HandleFunc("/icon-512.png", r.handleIcon("icon-512.png", icon512, "image/png"))
+	mux.HandleFunc("/icon-512-maskable.png", r.handleIcon("icon-512-maskable.png", icon512Maskable, "image/png"))
 	mux.HandleFunc("/api/memory/records", r.memory.handleRecords)
 	mux.HandleFunc("/api/memory/records/", r.memory.handleRecord)
 	mux.HandleFunc("/api/app", r.app.handleApp)
@@ -442,11 +452,30 @@ func (r *Room) handleApp(w http.ResponseWriter, req *http.Request) {
 	}
 	// Memory is private per account, so the page is handed the boot script that
 	// keeps this browser's memory key and puts it on every relay call.
-	page := strings.Replace(string(b), "</head>", bootScript+"</head>", 1)
+	page := string(b)
+	// the home screen on iOS: a real png icon, its own title, and no notch over
+	// the header
+	page = strings.Replace(page, `href="/logo.svg" type="image/svg+xml"`, `href="/favicon.ico"`, 1)
+	page = strings.Replace(page, `rel="apple-touch-icon" href="/logo.svg"`, `rel="apple-touch-icon" href="/apple-touch-icon.png"`, 1)
+	// no viewport-fit=cover on the app: iOS then keeps the header below the
+	// status bar and the bottom bar above the home indicator on its own
+	page = strings.Replace(page, `content="width=device-width, initial-scale=1, viewport-fit=cover"`, `content="width=device-width, initial-scale=1"`, 1)
+	page = strings.Replace(page, `<meta name="theme-color" content="#08090B" />`, `<meta name="theme-color" content="#08090B" /><meta name="apple-mobile-web-app-status-bar-style" content="black"><meta name="mobile-web-app-capable" content="yes">`, 1)
+	page = strings.Replace(page, `</head>`, bootScript+homeScreenScript+"</head>", 1)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	fmt.Fprint(w, page)
 }
+
+// homeScreenScript puts the app on the phone's home screen as a real app: the
+// page it opened with is kept, so it still opens without a signal.
+const homeScreenScript = `<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(function () {});
+  });
+}
+</script>`
 
 // bootScript runs before the app bundle. It keeps the memory key this browser
 // was given, puts it on every call to the relay, and sends a page with no key

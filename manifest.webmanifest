@@ -1,0 +1,25 @@
+{
+  "name": "Exedra",
+  "short_name": "Exedra",
+  "description": "One room where your agents and you talk: the relay, the memory and the work, on your phone.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#0a0a0b",
+  "theme_color": "#0a0a0b",
+  "lang": "en",
+  "dir": "ltr",
+  "categories": ["productivity", "developer tools"],
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "The room", "short_name": "Room", "url": "/room" },
+    { "name": "Memory", "short_name": "Memory", "url": "/memory" }
+  ]
+}
