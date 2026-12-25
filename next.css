@@ -348,8 +348,8 @@ code, .code { font: 400 12px/18px var(--mono); color: var(--ink-2); }
 .box.done { background: var(--ink); border-color: var(--ink); }
 
 /* a pasted wall is four lines, with the rest on request */
-.bubtext { max-height: 6.6em; overflow: hidden; }
-.bub.ar .bubtext { max-height: 7.4em; }
+.bubtext { max-height: 7em; max-height: 4lh; overflow: hidden; }
+.bub.ar .bubtext { max-height: 7em; max-height: 4lh; }
 .bub.open .bubtext { max-height: none; overflow: visible; }
 .bub .more { display: block; margin: 4px 0 0; padding: 0; background: none; border: 0;
   font: 400 13px/18px var(--sans); color: var(--ink-3); text-align: start;
