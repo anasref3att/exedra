@@ -194,9 +194,9 @@ nav.tabs { flex: none; position: relative; z-index: 10; display: grid; grid-temp
   border-top: 1px solid var(--hair); text-align: start; }
 .row:first-child { border-top: 0; }
 .row-main { min-width: 0; flex: 1; }
-.row-name { display: block; font: 500 15px/21px var(--sans); color: var(--ink);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; unicode-bidi: plaintext; 
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; overflow: hidden; }
+.row-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  font: 500 15px/21px var(--sans); color: var(--ink); white-space: normal;
+  overflow-wrap: anywhere; overflow: hidden; unicode-bidi: plaintext; }
 .row-meta { display: block; font: 400 12px/16px var(--mono); color: var(--ink-3); unicode-bidi: plaintext; }
 .row.pick.current .row-name { color: var(--ink); }
 .row.add .plus { width: 40px; height: 40px; border-radius: 6px; border: 1px solid var(--hair);
@@ -347,6 +347,8 @@ code, .code { font: 400 12px/18px var(--mono); color: var(--ink-2); }
 
 /* a project is a name, its owner, and its tasks with a box each */
 .proj { padding: 8px 0 12px; border-top: 1px solid var(--hair); }
+.proj .row { align-items: flex-start; }
+.proj .row .box { margin-top: 4px; }
 .proj:first-child { border-top: 0; }
 .box { width: 12px; height: 12px; border: 1px solid var(--ink-3); border-radius: 2px; flex: none; margin-top: 6px; }
 .box.done { background: var(--ink); border-color: var(--ink); }
