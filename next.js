@@ -1234,9 +1234,9 @@
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-exedra-key': key }
     }).then(function (d) {
-      var run = d.run || {};
       if (btn) { btn.disabled = false; btn.textContent = 'Run again'; }
-      drawRun(id, run);
+      // reload so the step and run counts match what is on the page
+      loadWorkflows();
     }).catch(function (e) {
       if (btn) { btn.disabled = false; btn.textContent = 'Run'; }
       if (box) box.innerHTML = '<p class="note err">' + esc(e.message) + '</p>';
