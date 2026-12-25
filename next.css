@@ -356,3 +356,11 @@ code, .code { font: 400 12px/18px var(--mono); color: var(--ink-2); }
   background: var(--hair); border-radius: 5px; border: 3px solid var(--canvas);
 }
 .screen::-webkit-scrollbar-track, .feed::-webkit-scrollbar-track { background: transparent; }
+
+/* a row never pushes its state off the edge */
+.row { min-width: 0; }
+.row-main { min-width: 0; }
+.row-name, .convname { min-width: 0; }
+.statuschip { flex: none; white-space: nowrap; }
+.conv { min-width: 0; }
+.convmain { min-width: 0; }
