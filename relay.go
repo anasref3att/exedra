@@ -448,8 +448,17 @@ func (r *Room) handleApp(w http.ResponseWriter, req *http.Request) {
 		name := "app" + p
 		b, err := appFiles.ReadFile(name)
 		if err != nil {
-			http.NotFound(w, req)
-			return
+			// the rebuilt asset name: same code, with the current prompt inside
+			if strings.HasSuffix(p, "index-DCCQYdWh-v4.js") {
+				b, err = appFiles.ReadFile("app/assets/index-DCCQYdWh-v3.js")
+			}
+			if err != nil {
+				http.NotFound(w, req)
+				return
+			}
+		}
+		if strings.HasSuffix(name, ".js") {
+			b = patchPrompt(b)
 		}
 		switch {
 		case strings.HasSuffix(name, ".js"):
