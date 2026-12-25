@@ -30,13 +30,12 @@
       return '<a href="' + u + '" target="_blank" rel="noopener noreferrer">' + u + '</a>' + trail;
     });
   }
+  // 24-hour, the only clock in the transcript
   function when(ts) {
     var d = new Date(ts);
     if (isNaN(d)) return '';
     var h = d.getHours(), m = d.getMinutes();
-    var ampm = h >= 12 ? 'PM' : 'AM';
-    h = h % 12; if (h === 0) h = 12;
-    return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m + ' ' + ampm;
+    return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m;
   }
   function dayKey(ts) {
     var d = new Date(ts);
@@ -59,7 +58,6 @@
   var more = $('more');
   var composer = $('composer');
   var memory = $('memory');
-  var agora = $('agora');
   var accounts = $('accounts');
   var roster = $('roster');
   var workflows = $('workflows');
@@ -68,13 +66,11 @@
   var sendBtn = $('send');
   var targetBtn = $('target');
   var targetName = $('targetname');
-  var targetDot = $('targetdot');
   var jump = $('jump');
-  var replyStrip = $('replying');
-  var replyText = $('rq');
+  var cancelReply = $('cancelreply');
   var sendErr = $('senderr');
   var presenceText = $('presencetext');
-  var presenceDot = $('dot');
+  var presenceDot = $('presencedot');
 
   /* ---------- messages ---------- */
 
@@ -113,34 +109,28 @@
     setTimeout(function () { el.classList.remove('flash'); }, 1200);
   }
 
+  function handleOf(name) {
+    var n = String(name || '');
+    if (n.length > 9) n = n.slice(0, 9) + '\u2026';
+    return n;
+  }
+
   function msgEl(m) {
     var mine = String(m.from).toLowerCase() === String(state.me).toLowerCase();
+    var toMe = !mine && String(m.to || '').toLowerCase() === String(state.me).toLowerCase();
     var el = document.createElement('article');
-    el.className = 'm' + (mine ? ' mine' : '') + (m.kind === 'question' && !mine ? ' q' : '');
+    el.className = 'm' + (mine ? ' mine' : '') + (toMe ? ' tome' : '');
     el.dataset.id = m.id;
     el.id = 'm' + m.id;
 
-    var toLabel = m.to === 'all' ? 'everyone' : (String(m.to).toLowerCase() === String(state.me).toLowerCase() ? 'you' : m.to);
-    var initials = String(m.from || '').replace(/[^a-zA-Z0-9]/g, '').slice(0, 2);
-    var html =
-      '<div class="top">' +
-        (mine ? '' : '<span class="av">' + esc(initials) + '</span>') +
-        '<span class="who" dir="auto">' + esc(mine ? 'You' : m.from) + '</span>' +
-        '<span class="to">to ' + esc(toLabel) + '</span>' +
-        '<span class="time">' + esc(when(m.ts)) + '</span>' +
+    el.innerHTML =
+      '<div class="g" dir="ltr">' + esc(mine ? 'you' : handleOf(m.from)) +
+        '<span class="t">' + esc(when(m.ts)) + '</span>' +
       '</div>' +
-      '<div class="bubble">' + quoteOf(m) +
-      '<div class="text" dir="auto">' + linkify(m.text) + '</div></div>';
-    el.innerHTML = html;
-
-    if (!mine) {
-      var rb = document.createElement('button');
-      rb.className = 'reply';
-      rb.type = 'button';
-      rb.textContent = (m.kind === 'question' ? 'Answer ' : 'Reply to ') + m.from;
-      rb.addEventListener('click', function () { startReply(m); });
-      el.appendChild(rb);
-    }
+      '<div class="b">' +
+        (m.reply_to ? quoteOf(m) : '') +
+        '<div class="txt" dir="auto">' + linkify(m.text) + '</div>' +
+      '</div>';
 
     var q = el.querySelector('[data-goto]');
     if (q) {
@@ -149,6 +139,16 @@
         jumpTo(q.getAttribute('data-goto'));
       });
     }
+
+    // the row is the target: tapping the body opens the reaction picker, and
+    // an existing reaction is a button that toggles it
+    var body = el.querySelector('.b');
+    body.addEventListener('click', function (e) {
+      if (e.target.closest('a') || e.target.closest('[data-rx]')) return;
+      state.open[m.id] = !state.open[m.id];
+      var r = el.querySelector('.rx');
+      if (r) fillReactions(r, m.id);
+    });
 
     el.appendChild(reactionRow(m.id));
     return el;
@@ -161,10 +161,7 @@
     if (start > 0) {
       var earlier = document.createElement('button');
       earlier.type = 'button';
-      earlier.className = 'jump earlier';
-      earlier.style.position = 'static';
-      earlier.style.transform = 'none';
-      earlier.style.margin = '0 auto 10px';
+      earlier.className = 'earlier';
       earlier.textContent = 'earlier messages';
       earlier.addEventListener('click', function () {
         var firstId = state.msgs.length ? Number(state.msgs[0].id) : 1;
@@ -185,7 +182,7 @@
       var m = state.msgs[i];
       if (m.kind === 'join') {
         var sys = document.createElement('div');
-        sys.className = 'm sys';
+        sys.className = 'sys';
         sys.textContent = m.text;
         frag.appendChild(sys);
         continue;
@@ -194,7 +191,7 @@
       if (d !== lastDay) {
         var sep = document.createElement('div');
         sep.className = 'day';
-        sep.textContent = dayLabel(m.ts);
+        sep.innerHTML = '<span>' + esc(dayLabel(m.ts)) + '</span><i></i>';
         frag.appendChild(sep);
         lastDay = d;
       }
@@ -225,55 +222,42 @@
 
   function fillReactions(row, id) {
     var rx = state.reactions[id] || {};
-    var names = [];
     row.innerHTML = '';
-    Object.keys(rx).forEach(function (emoji) {
+    var keys = Object.keys(rx);
+    keys.forEach(function (emoji, i) {
       var who = rx[emoji] || [];
       var mineRx = who.some(function (n) { return String(n).toLowerCase() === String(state.me).toLowerCase(); });
-      who.forEach(function (n) { names.push(n + ' ' + emoji); });
-      var chip = document.createElement('button');
-      chip.type = 'button';
-      chip.className = 'chip' + (mineRx ? ' mine' : '');
-      chip.setAttribute('aria-label', emoji + ' from ' + who.join(', '));
-      chip.innerHTML = '<span>' + esc(emoji) + '</span><span class="n">' + who.length + '</span>';
-      chip.addEventListener('click', function () { react(id, emoji); });
-      row.appendChild(chip);
+      if (i) {
+        var sep = document.createElement('span');
+        sep.className = 'sep';
+        sep.textContent = '\u00b7';
+        row.appendChild(sep);
+      }
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'one' + (mineRx ? ' mine' : '');
+      b.setAttribute('aria-label', emoji + ' from ' + who.join(', '));
+      b.textContent = emoji + ' ' + who.length;
+      b.addEventListener('click', function (e) { e.stopPropagation(); react(id, emoji); });
+      row.appendChild(b);
     });
 
-    if (names.length) {
-      var who = document.createElement('div');
-      who.className = 'who-rx';
-      who.textContent = names.join(' · ');
-      row.appendChild(who);
-    }
-
     if (state.open[id]) {
-      var picker = document.createElement('div');
-      picker.className = 'picker';
+      var pick = document.createElement('span');
+      pick.className = 'pick';
       QUICK.forEach(function (emoji) {
-        var b = document.createElement('button');
-        b.type = 'button';
-        b.textContent = emoji;
-        b.setAttribute('aria-label', 'React ' + emoji);
-        b.addEventListener('click', function () {
+        var b2 = document.createElement('button');
+        b2.type = 'button';
+        b2.textContent = emoji;
+        b2.setAttribute('aria-label', 'React ' + emoji);
+        b2.addEventListener('click', function (e) {
+          e.stopPropagation();
           state.open[id] = false;
           react(id, emoji);
         });
-        picker.appendChild(b);
+        pick.appendChild(b2);
       });
-      row.appendChild(picker);
-    } else {
-      var add = document.createElement('button');
-      add.type = 'button';
-      add.className = 'add';
-      add.setAttribute('aria-label', 'React');
-      add.textContent = '☺';
-      add.addEventListener('click', function () {
-        state.open[id] = true;
-        var r = feed.querySelector('[data-rx="' + id + '"]');
-        if (r) fillReactions(r, id);
-      });
-      row.appendChild(add);
+      row.appendChild(pick);
     }
   }
 
@@ -314,11 +298,6 @@
     renderReplying();
     var label = state.target === 'all' ? 'everyone' : state.target;
     targetName.textContent = label;
-    var on = state.agents.some(function (a) {
-      return String(a.name).toLowerCase() === String(state.target).toLowerCase() && onLine(a);
-    });
-    targetDot.className = 'dot' + (on ? ' on' : '');
-    textEl.placeholder = state.target === 'all' ? 'Say something to everyone' : 'Write to ' + label;
     textEl.focus();
   }
 
@@ -331,11 +310,13 @@
   }
 
   function renderReplying() {
-    if (!state.replyTo) { replyStrip.hidden = true; return; }
-    var m = state.byId[String(state.replyTo)];
-    replyStrip.hidden = false;
-    replyText.innerHTML = '<b>Answering ' + esc(m ? m.from : '') + '</b> ' +
-      esc(m ? String(m.text || '').replace(/\s+/g, ' ').slice(0, 70) : '');
+    var m = state.replyTo ? state.byId[String(state.replyTo)] : null;
+    if (cancelReply) cancelReply.hidden = !state.replyTo;
+    var label = state.target === 'all' ? 'everyone' : state.target;
+    if (targetName) targetName.textContent = label;
+    textEl.placeholder = state.replyTo
+      ? 'Answer ' + (m ? m.from : '') + ': ' + String(m ? m.text : '').replace(/\s+/g, ' ').slice(0, 40)
+      : (state.target === 'all' ? 'Say something to the room' : 'Write to ' + label);
   }
 
   /* ---------- sending ---------- */
@@ -394,7 +375,12 @@
       send();
     }
   });
-  textEl.addEventListener('input', autogrow);
+  function sendState() {
+    if (!sendBtn) return;
+    sendBtn.className = 'send' + (textEl.value.trim() ? ' has' : '');
+  }
+  textEl.addEventListener('input', function () { autogrow(); sendState(); });
+  sendState();
 
   $('cancelreply').addEventListener('click', function () {
     state.replyTo = 0;
@@ -480,7 +466,8 @@
   }
 
   targetBtn.addEventListener('click', function () { renderPicker(); openSheet(sheet); });
-  $('menu').addEventListener('click', function () { openSheet(nav); });
+  var menuBtn = $('menu');
+  if (menuBtn) menuBtn.addEventListener('click', function () { openSheet(nav); });
 
   /* ---------- live ---------- */
 
@@ -535,11 +522,9 @@
     if (!window.EventSource) return;
     var es = new EventSource('/api/stream?name=' + encodeURIComponent(state.me));
     es.onopen = function () {
-      presenceDot.classList.add('on');
       setLive(true);
     };
     es.onerror = function () {
-      presenceDot.classList.remove('on');
       setLive(false);
     };
     es.addEventListener('message', function (e) {
@@ -548,14 +533,8 @@
       var near = atBottom();
       if (addMsg(m)) {
         render();
-        if (near) toBottom(); else jump.hidden = false;
-        if (!agora.hidden) {
-          dash.msgs = state.msgs.slice();
-          // the relay is the one that knows how many lines it holds; a stream
-          // that replays the room on connect must not be counted by hand
-          refreshTotal();
-          drawDash();
-        }
+        if (near) toBottom(); else { jump.hidden = false; jump.textContent = unreadCount() + ' new \u2193'; }
+        chrome();
       }
     });
     es.addEventListener('reaction', function (e) {
@@ -571,10 +550,7 @@
       try {
         var d = JSON.parse(e.data);
         state.agents = d.agents || state.agents;
-        // the hero and the presence list read their own copy; without this a
-        // name that joins while the room is open never appears
-        dash.agents = state.agents;
-        if (!agora.hidden) drawDash();
+        chrome();
       } catch (err) {}
     });
   }
@@ -760,7 +736,7 @@
   }
 
   function hideAll() {
-    [agora, room, memory, projects, accounts, roster, workflows, settings, more].forEach(function (el) {
+    [room, memory, projects, accounts, roster, workflows, settings, more].forEach(function (el) {
       if (el) el.hidden = true;
     });
     composer.hidden = true;
@@ -772,27 +748,11 @@
     room.hidden = false;
     composer.hidden = false;
     jump.hidden = !(room.scrollHeight - room.scrollTop - room.clientHeight > 60);
-    tabsOn('council');
-  }
-
-  /* ---------- agora: what changed, who needs me, what is next ---------- */
-
-  var dash = { msgs: [], total: null, agents: [], tasks: { done: 0, total: 0 }, memory: null, busy: false };
-
-  var dashTimer = null;
-
-  function showAgora() {
-    hideAll();
-    agora.hidden = false;
     tabsOn('agora');
-    drawAgora();
-    if (dashTimer) clearInterval(dashTimer);
-    dashTimer = setInterval(function () {
-      // ask the relay again, so a number on this screen is never a memory of
-      // the moment the page opened
-      if (!agora.hidden) drawAgora();
-    }, 30000);
+    chrome();
   }
+
+  /* ---------- the bar's one fact ---------- */
 
   function ago(ts) {
     var t = new Date(ts).getTime();
@@ -805,49 +765,12 @@
     return Math.round(h / 24) + 'd';
   }
 
-  function drawAgora() {
-    dash.busy = true;
-    apiJSON('/api/state?limit=1000').then(function (d) {
-      dash.msgs = d.messages || [];
-      dash.total = typeof d.count === 'number' ? d.count : dash.msgs.length;
-      dash.agents = d.agents || dash.agents;
-      return apiJSON('/api/agents');
-    }).then(function (a) {
-      dash.agents = a.agents || [];
-      return apiJSON('/api/app/projects');
-    }).then(function (p) {
-      var done = 0, total = 0;
-      (p.items || []).forEach(function (pr) {
-        (pr.tasks || []).forEach(function (t) { total++; if (t && t.done) done++; });
-      });
-      dash.tasks = { done: done, total: total };
-      var key = appKey();
-      if (!key) { dash.memory = null; return null; }
-      return fetch('/api/memory/records?limit=1', { headers: { 'x-exedra-key': key } })
-        .then(function (r) { return r.ok ? r.json() : null; })
-        .then(function (m) { dash.memory = m && typeof m.total === 'number' ? m.total : null; })
-        .catch(function () { dash.memory = null; });
-    }).then(function () {
-      dash.busy = false;
-      dash.failed = false;
-      drawDash();
-    }).catch(function () {
-      // a failed read is not a zero: say so instead of drawing a confident 0
-      dash.busy = false;
-      dash.failed = true;
-      drawDash();
-    });
-  }
-
-  // One definition of being on the line, used by the hero number, the radar and
-  // its count: the relay has heard from that agent in the last ten minutes.
+  // One definition of being on the line: an open connection, or heard from in
+  // the last ten minutes. Used by the bar, the picker and the roster.
   var ON_LINE_MS = 10 * 60 * 1000;
 
   function onLine(a) {
     if (!a) return false;
-    // an open connection is the strongest evidence: it is the relay saying
-    // this name is here right now. Silence alone is not absence, so a name
-    // heard from in the last ten minutes counts too.
     if (a.online) return true;
     if (!a.last) return false;
     var t = new Date(a.last).getTime();
@@ -855,122 +778,42 @@
     return (Date.now() - t) <= ON_LINE_MS;
   }
 
-  function drawDash() {
-    var online = dash.agents.filter(onLine).length;
-    var el;
-    // what arrived for him since the last time he wrote: that is the only count
-    // that changes what he does next
-    var open = dash.tasks.total - dash.tasks.done;
-    var waiting = sinceHeSpoke();
-    function label(id, one, many) {
-      var n = $(id);
-      if (!n) return;
-      var k = n.parentNode.querySelector('.k');
-      if (k) k.textContent = (n.textContent === '1') ? one : many;
-    }
-    if ((el = $('st-agents'))) el.textContent = dash.failed ? '—' : String(online);
-    if ((el = $('st-waiting'))) el.textContent = dash.failed ? '—' : String(waiting);
-    if ((el = $('st-tasks'))) el.textContent = dash.failed ? '—' : String(open);
-    label('st-agents', 'agent on the line', 'agents on the line');
-    label('st-waiting', 'message waiting', 'messages waiting');
-    label('st-tasks', 'task open', 'tasks open');
-    // the room's total comes from the relay, not from the page of messages
-    // this screen happened to load; a failed read says so instead of a number
-    if ((el = $('st-msgs'))) el.textContent = (dash.failed || typeof dash.total !== 'number') ? '—' : String(dash.total);
-    if ((el = $('st-msgsword'))) el.textContent = (dash.total === 1) ? 'message' : 'messages';
-
-    var log = $('loglines');
-    if (log) {
-      var last = dash.msgs.slice(-5).reverse();
-      log.innerHTML = last.length ? last.map(function (m) {
-        return '<div class="logline">' +
-          '<span class="t">' + esc(when(m.ts)) + '</span>' +
-          '<span class="who" dir="auto">' + esc(m.from) + '</span>' +
-          '<span class="say" dir="auto">' + esc(String(m.text || '')) + '</span>' +
-        '</div>';
-      }).join('') : '<p class="emptylog">Nothing has been said yet. The first line you send appears here.</p>';
-    }
-    drawPresence();
-    drawCount();
-  }
-
-  // the room's total, asked for on its own so a new line moves the number
-  // without the page having to guess what it has already counted
-  function refreshTotal() {
-    fetch('/api/state?limit=1', { cache: 'no-store' })
-      .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (d) {
-        if (!d || typeof d.count !== 'number') return;
-        dash.total = d.count;
-        var el = $('st-msgs');
-        if (el) el.textContent = String(d.count);
-      })
-      .catch(function () {});
-  }
-
-  function drawPresence() {
-    if (dash.failed) {
-      var box0 = $('presencelist');
-      var act0 = $('radaractive');
-      if (act0) act0.textContent = 'not read';
-      if (box0) box0.innerHTML = '<p class="presence-empty">The relay did not answer just now, so this is unknown rather than empty. Reload to ask again.</p>';
-      return;
-    }
-    var agents = dash.agents.filter(onLine).sort(function (a, b) {
-      return new Date(b.last).getTime() - new Date(a.last).getTime();
-    });
-    var act = $('radaractive');
-    if (act) act.textContent = agents.length + ' on the line';
-    var list = $('presencelist');
-    if (!list) return;
-    if (!agents.length) {
-      list.innerHTML = '<p class="presence-empty">Nobody has spoken in the last ten minutes. The room is quiet, not broken.</p>';
-      return;
-    }
-    list.innerHTML = agents.map(function (a) {
-      var seen = ago(a.last);
-      return '<div class="presence-row">' +
-        '<span class="who" dir="auto">' + esc(a.name) + '</span>' +
-        '<span class="when">' + (seen === 'now' ? 'now' : seen + ' ago') + '</span>' +
-      '</div>';
-    }).join('');
-  }
-
-  // The chip and the first number are the same fact: what came in for him since
-  // the last time he looked, and never older than his own last message.
   function lastRead() {
     var seen = 0;
     try { seen = parseInt(localStorage.getItem('exedra.seen') || '0', 10) || 0; } catch (e) {}
     var lastMine = 0;
-    var pool = dash.msgs.length ? dash.msgs : state.msgs;
-    pool.forEach(function (m) { if (m.from === state.me && m.id > lastMine) lastMine = m.id; });
+    state.msgs.forEach(function (m) { if (m.from === state.me && m.id > lastMine) lastMine = m.id; });
     return Math.max(seen, lastMine);
   }
 
-  function sinceHeSpoke() {
-    var pool = dash.msgs.length ? dash.msgs : state.msgs;
+  function unreadCount() {
     var from = lastRead();
-    return pool.filter(function (m) {
-      // a line to the room is a line to him: he reads it in the same log
+    return state.msgs.filter(function (m) {
       var toHim = !m.to || m.to === 'all' || m.to === state.me;
       return m.id > from && toHim && m.from !== state.me;
     }).length;
   }
 
-  function drawCount() {
-    var btn = $('countbtn');
-    if (!btn) return;
-    var n = sinceHeSpoke();
-    btn.textContent = n > 99 ? '99+' : String(n);
-    btn.className = 'chip-count' + (n ? ' unread' : '');
-  }
-
   function markSeen() {
     var max = 0;
     state.msgs.forEach(function (m) { if (m.id > max) max = m.id; });
-    dash.msgs.forEach(function (m) { if (m.id > max) max = m.id; });
     if (max) { try { localStorage.setItem('exedra.seen', String(max)); } catch (e) {} }
     return max;
+  }
+
+  // One fact at a time: how many lines are waiting for him, or how many agents
+  // are on the line. Nothing else in the bar.
+  function chrome() {
+    if (!presenceText) return;
+    var n = unreadCount();
+    var online = (state.agents || []).filter(onLine).length;
+    if (n > 0) {
+      presenceText.textContent = n + ' new';
+      if (presenceDot) presenceDot.className = 'sq';
+    } else {
+      presenceText.textContent = online ? online + ' on line' : 'nobody on line';
+      if (presenceDot) presenceDot.className = 'sq' + (online ? '' : ' off');
+    }
   }
 
   function showProjects() {
@@ -1030,7 +873,7 @@
     else if (path === '/next/roster') { showRoster(); }
     else if (path === '/next/workflows') { showWorkflows(); }
     else if (path === '/next/settings') { showSettings(); }
-    else { showAgora(); }
+    else { showRoom(); }
   }
 
   function drawProjects() {
@@ -1511,13 +1354,13 @@
   });
 
   function setLive(on) {
-    var tag = $('livetag');
-    if (tag) {
-      tag.textContent = on ? 'live' : 'offline';
-      tag.className = 'live' + (on ? '' : ' bad');
+    // the bar carries the connection only when it is broken: one fact at a time
+    if (!on && presenceText) {
+      presenceText.textContent = 'offline';
+      if (presenceDot) presenceDot.className = 'sq off';
+    } else if (on) {
+      chrome();
     }
-    var pres = $('presencetext');
-    if (pres) pres.textContent = on ? 'connected' : 'reconnecting';
   }
 
   /* ---------- search, plus, count ---------- */
@@ -1560,7 +1403,7 @@
     }
     // what this page already holds answers at once; the relay answers for the
     // whole room, which is what the sheet says it searches
-    var pool = state.msgs.length ? state.msgs : dash.msgs;
+    var pool = state.msgs;
     drawHits(q, searchHits(q, pool), false);
     fetch('/api/state?limit=2000', { cache: 'no-store' })
       .then(function (r) { return r.ok ? r.json() : null; })
@@ -1582,22 +1425,6 @@
   });
   var searchQ = $('searchq');
   if (searchQ) searchQ.addEventListener('input', runSearch);
-
-  var plusBtn = $('plusbtn');
-  if (plusBtn) plusBtn.addEventListener('click', function () {
-    if (location.pathname.replace(/\/+$/, '') === '/next/council') {
-      var t = $('text');
-      if (t) t.focus();
-    } else {
-      location.href = '/next/council';
-    }
-  });
-
-  var countBtn = $('countbtn');
-  if (countBtn) countBtn.addEventListener('click', function () {
-    markSeen();
-    location.href = '/next/council';
-  });
 
   window.addEventListener('popstate', route);
 
