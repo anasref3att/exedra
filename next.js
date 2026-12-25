@@ -844,7 +844,12 @@
   var ON_LINE_MS = 10 * 60 * 1000;
 
   function onLine(a) {
-    if (!a || !a.last) return false;
+    if (!a) return false;
+    // an open connection is the strongest evidence: it is the relay saying
+    // this name is here right now. Silence alone is not absence, so a name
+    // heard from in the last ten minutes counts too.
+    if (a.online) return true;
+    if (!a.last) return false;
     var t = new Date(a.last).getTime();
     if (isNaN(t)) return false;
     return (Date.now() - t) <= ON_LINE_MS;
