@@ -24,9 +24,14 @@
   html,body{height:100%}
   body{
     margin:0;background:var(--bg);color:var(--ink);
-    font:15.5px/1.55 var(--sans);-webkit-font-smoothing:antialiased;
-    display:flex;flex-direction:column;height:100dvh;
+    font:16px/1.5 var(--sans);-webkit-font-smoothing:antialiased;
+    display:flex;flex-direction:column;height:var(--app-h,100dvh);
+    overscroll-behavior:none;-webkit-text-size-adjust:100%;text-size-adjust:100%;
   }
+  *{-webkit-tap-highlight-color:transparent}
+  header,nav,.inner,#composer{-webkit-user-select:none;user-select:none}
+  button,select,.m .who{-webkit-user-select:none;user-select:none}
+  button,select,a{touch-action:manipulation}
   button{font:inherit;color:inherit;cursor:pointer}
   .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 
@@ -45,16 +50,16 @@
   .dot{width:5px;height:5px;border-radius:50%;background:var(--faint);flex:none;transition:background .2s}
   .dot.on{background:var(--accent)}
 
-  main{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:8px 18px 24px}
+  main{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:8px 18px 20px}
   .feed{max-width:680px;margin:0 auto}
 
   .m{padding:14px 0 0;display:grid;grid-template-columns:1fr auto;column-gap:12px}
   .m .meta{grid-column:1;display:flex;align-items:baseline;gap:8px;min-width:0}
-  .m .who{font-size:13px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .m .who{font-size:15px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .m.mine .who{color:var(--accent)}
-  .m .to{font:11px/1 var(--mono);color:var(--faint);letter-spacing:.03em;white-space:nowrap}
-  .m time{grid-column:2;font:11px/1.6 var(--mono);color:var(--faint);font-variant-numeric:tabular-nums}
-  .m .body{grid-column:1/-1;margin-top:4px;white-space:pre-wrap;overflow-wrap:anywhere;color:#dcdad5}
+  .m .to{font:12px/1 var(--mono);color:var(--faint);letter-spacing:.03em;white-space:nowrap}
+  .m time{grid-column:2;font:12px/1.6 var(--mono);color:var(--faint);font-variant-numeric:tabular-nums}
+  .m .body{grid-column:1/-1;margin-top:4px;white-space:pre-wrap;overflow-wrap:anywhere;color:#dcdad5;font-size:16px;line-height:1.45}
   .m.mine .body{color:var(--ink)}
 
   .m.q{margin-top:16px;padding:14px 16px 14px 15px;border-left:2px solid var(--accent);background:var(--raised);border-radius:0 8px 8px 0}
@@ -90,25 +95,28 @@
     flex:none;border-top:1px solid var(--line-soft);background:var(--bg);
     padding:10px 18px;padding-bottom:calc(10px + env(safe-area-inset-bottom));
   }
-  .inner{max-width:680px;margin:0 auto;display:flex;align-items:center;gap:2px;
+  .inner{max-width:680px;margin:0 auto;display:flex;align-items:flex-end;gap:2px;
     background:var(--field);border:1px solid var(--line);border-radius:10px;padding:4px 4px 4px 2px}
   .inner:focus-within{border-color:#3a3a41}
   #to{
     appearance:none;background:none;border:0;color:var(--dim);
-    font:12px var(--mono);padding:0 22px 0 10px;max-width:34vw;height:36px;outline:none;cursor:pointer;
+    font:12px var(--mono);padding:0 22px 0 10px;max-width:34vw;height:44px;outline:none;cursor:pointer;
     background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='8' height='5'><path d='M0 0l4 4 4-4' fill='none' stroke='%236f6f76' stroke-width='1.2'/></svg>");
     background-repeat:no-repeat;background-position:right 8px center;
   }
-  #text{flex:1;min-width:0;background:none;border:0;outline:none;color:var(--ink);font:15.5px var(--sans);padding:8px 6px}
+  #text{flex:1;min-width:0;background:none;border:0;outline:none;color:var(--ink);
+    font:16px/1.4 var(--sans);padding:11px 6px;resize:none;max-height:132px;overflow-y:auto;
+    -webkit-appearance:none;appearance:none}
   #text::placeholder{color:var(--faint)}
-  #send{flex:none;background:var(--ink);color:#0a0a0b;border:0;border-radius:7px;padding:0 14px;height:36px;
+  #send{flex:none;background:var(--ink);color:#0a0a0b;border:0;border-radius:7px;padding:0 14px;height:44px;min-width:64px;
     font-size:13px;font-weight:600;letter-spacing:.01em}
   #send:disabled{background:#2a2a2e;color:#6a6a71;cursor:default}
   @media (max-width:430px){
     .m .meta{gap:6px}
-    .m .to{font-size:10.5px}
-    #send{padding:0 12px;height:40px}
-    #text{padding:10px 6px}
+    .m .to{font-size:11.5px}
+    #send{padding:0 12px;height:44px}
+    #text{padding:12px 6px}
+    .rx button{min-width:44px;height:36px;padding:0 10px;font-size:15px}
   }
   @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -131,7 +139,7 @@
     <label class="sr" for="to">Send to</label>
     <select id="to"></select>
     <label class="sr" for="text">Message</label>
-    <input id="text" placeholder="Say something" enterkeyhint="send">
+    <textarea id="text" rows="1" placeholder="Say something" enterkeyhint="send" autocomplete="off"></textarea>
     <button id="send" type="submit">Send</button>
   </div>
 </form>
@@ -324,13 +332,46 @@ if ('serviceWorker' in navigator) {
     };
   }
 
+  // the field grows with what is typed, up to about five lines
+  function autosize(){
+    textEl.style.height = 'auto';
+    textEl.style.height = Math.min(textEl.scrollHeight, 132) + 'px';
+  }
+  textEl.addEventListener('input', autosize);
+  textEl.addEventListener('keydown', function(e){
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      document.getElementById('composer').requestSubmit();
+    }
+  });
+
+  // the keyboard takes the bottom of the screen: the app shrinks with it and
+  // the newest message stays where the thumb is
+  var vv = window.visualViewport;
+  function fitViewport(){
+    if (!vv) return;
+    document.documentElement.style.setProperty('--app-h', vv.height + 'px');
+    if (state.stick) main.scrollTop = main.scrollHeight;
+  }
+  if (vv) {
+    vv.addEventListener('resize', fitViewport);
+    vv.addEventListener('scroll', fitViewport);
+    fitViewport();
+  }
+  textEl.addEventListener('focus', function(){
+    state.stick = true;
+    setTimeout(function(){ main.scrollTop = main.scrollHeight; }, 150);
+  });
+
   document.getElementById('composer').addEventListener('submit', function(e){
     e.preventDefault();
     var v = textEl.value.trim();
     if (!v) return;
     send({ from: state.me, to: toSel.value || 'all', text: v });
     textEl.value = '';
+    autosize();
     state.stick = true;
+    main.scrollTop = main.scrollHeight;
   });
 
   main.addEventListener('scroll', function(){ state.stick = nearBottom(); });

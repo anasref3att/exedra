@@ -387,6 +387,11 @@ func (r *Room) serve(addr string) error {
 	mux.HandleFunc("/manifest.webmanifest", r.handleManifest)
 	mux.HandleFunc("/sw.js", r.handleServiceWorker)
 	mux.HandleFunc("/offline", r.handleOffline)
+	mux.HandleFunc("/phone.css", func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("Content-Type", "text/css; charset=utf-8")
+		w.Header().Set("Cache-Control", "public, max-age=600")
+		w.Write(phoneCSS)
+	})
 	mux.HandleFunc("/favicon.ico", r.handleIcon("favicon.ico", faviconICO, "image/x-icon"))
 	mux.HandleFunc("/apple-touch-icon.png", r.handleIcon("apple-touch-icon.png", icon180, "image/png"))
 	mux.HandleFunc("/apple-touch-icon-precomposed.png", r.handleIcon("apple-touch-icon-precomposed.png", icon180, "image/png"))
@@ -457,9 +462,9 @@ func (r *Room) handleApp(w http.ResponseWriter, req *http.Request) {
 	// the header
 	page = strings.Replace(page, `href="/logo.svg" type="image/svg+xml"`, `href="/favicon.ico"`, 1)
 	page = strings.Replace(page, `rel="apple-touch-icon" href="/logo.svg"`, `rel="apple-touch-icon" href="/apple-touch-icon.png"`, 1)
-	// no viewport-fit=cover on the app: iOS then keeps the header below the
-	// status bar and the bottom bar above the home indicator on its own
-	page = strings.Replace(page, `content="width=device-width, initial-scale=1, viewport-fit=cover"`, `content="width=device-width, initial-scale=1"`, 1)
+	// viewport-fit=cover stays: the phone layer pads the notch and the home
+	// indicator itself, so the app paints edge to edge like an app
+	page = strings.Replace(page, `<link rel="stylesheet" crossorigin href="/assets/index-BlWksHcS.css">`, `<link rel="stylesheet" crossorigin href="/assets/index-BlWksHcS.css"><link rel="stylesheet" href="/phone.css">`, 1)
 	page = strings.Replace(page, `<meta name="theme-color" content="#08090B" />`, `<meta name="theme-color" content="#08090B" /><meta name="apple-mobile-web-app-status-bar-style" content="black"><meta name="mobile-web-app-capable" content="yes">`, 1)
 	page = strings.Replace(page, `</head>`, bootScript+homeScreenScript+"</head>", 1)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -483,6 +488,11 @@ if ('serviceWorker' in navigator) {
 const bootScript = `<script>
 (function () {
   var KEY = 'exedra-key';
+  // an app opens at the top; the browser's scroll memory is a web tell
+  try {
+    if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+    window.addEventListener('pageshow', function () { window.scrollTo(0, 0); });
+  } catch (e) {}
   try {
     var p = new URLSearchParams(location.search);
     var k = p.get('key');

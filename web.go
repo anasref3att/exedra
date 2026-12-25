@@ -38,6 +38,11 @@ var icon512Maskable []byte
 //go:embed favicon.ico
 var faviconICO []byte
 
+// phoneCSS is the phone layer over the app's own stylesheet.
+//
+//go:embed phone.css
+var phoneCSS []byte
+
 // The full interface: the built single page app, served from this binary so one
 // origin gives the room, the memory and everything else.
 //
