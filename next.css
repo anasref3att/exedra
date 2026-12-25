@@ -162,7 +162,7 @@ svg { display: block; }
 .composer .send.has { background: var(--accent); border-color: var(--accent); color: var(--canvas); }
 
 /* ---------- the tabs: the active one in a filled pill ---------- */
-nav.tabs { flex: none; position: relative; z-index: 10; display: grid; grid-template-columns: repeat(3, 1fr);
+nav.tabs { flex: none; position: relative; z-index: 10; display: grid; grid-template-columns: repeat(5, 1fr);
   align-items: center; height: calc(var(--tabs) + var(--safe-b)); padding: 6px 16px var(--safe-b);
   border-top: 1px solid var(--hair); background: var(--canvas); }
 .tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
@@ -334,3 +334,9 @@ code, .code { font: 400 12px/18px var(--mono); color: var(--ink-2); }
   .screen { grid-column: 2; grid-row: 1 / span 2; }
   .composer { grid-column: 2; grid-row: 3; }
 }
+
+/* a project is a name, its owner, and its tasks with a box each */
+.proj { padding: 8px 0 12px; border-top: 1px solid var(--hair); }
+.proj:first-child { border-top: 0; }
+.box { width: 12px; height: 12px; border: 1px solid var(--ink-3); border-radius: 2px; flex: none; margin-top: 6px; }
+.box.done { background: var(--ink); border-color: var(--ink); }
