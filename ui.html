@@ -273,8 +273,10 @@ if ('serviceWorker' in navigator) {
   }
 
   function send(payload){
+    var h = {'content-type':'application/json'};
+    try { var k = localStorage.getItem('exedra-key'); if (k) h['x-exedra-key'] = k; } catch (e) {}
     fetch('/api/messages', {
-      method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify(payload)
+      method:'POST', headers:h, body:JSON.stringify(payload)
     }).then(function(r){
       if (!r.ok) return r.text().then(function(t){ flash(t || ('error ' + r.status)); });
       state.stick = true;
