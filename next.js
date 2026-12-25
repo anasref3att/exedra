@@ -153,21 +153,14 @@
     for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
     return h;
   }
-  // a mark is generated from the handle: one bold silhouette, a cut, and a single tint
+  // an avatar is a filled tint and the handle's first letter, chosen by a hash of the handle
+  var AV_TINTS = ['#3B3830', '#4C473C', '#3A444C', '#43482F', '#4E3B31', '#3C3A4E'];
   function markOf(name) {
-    var h = hashOf(String(name || 'room').toLowerCase());
-    var ink = '#CFC7B8', cut = '#121110', tint = '#8A6F3C';
-    var k = h % 6, rot = ((h >>> 5) % 8) * 45;
-    var d = ((h >>> 9) % 3) - 1;
-    var g = '<g transform="rotate(' + rot + ' 16 16)">';
-    var body = '';
-    if (k === 0) body = '<circle cx="16" cy="16" r="11" fill="' + ink + '"/><rect x="14" y="2" width="9" height="9" fill="' + cut + '"/>';
-    else if (k === 1) body = '<path d="M4 22 A12 12 0 0 1 28 22 Z" fill="' + ink + '"/><rect x="24" y="6" width="6" height="6" fill="' + tint + '"/>';
-    else if (k === 2) body = '<rect x="5" y="5" width="22" height="22" rx="5" fill="' + ink + '"/><circle cx="16" cy="16" r="5.5" fill="' + cut + '"/>';
-    else if (k === 3) body = '<rect x="4" y="6" width="10" height="20" rx="3" fill="' + ink + '"/><rect x="18" y="12" width="10" height="14" rx="3" fill="' + ink + '"/>';
-    else if (k === 4) body = '<path d="M16 4 L28 28 L4 28 Z" fill="' + ink + '"/><circle cx="16" cy="21" r="4.5" fill="' + cut + '"/>';
-    else body = '<path d="M16 4 A12 12 0 1 0 16 28 A6 6 0 1 1 16 4 Z" fill="' + ink + '"/>';
-    return '<svg class="mk" viewBox="0 0 32 32" aria-hidden="true">' + g + body + '</g></svg>';
+    var n = String(name || 'room');
+    var h = hashOf(n.toLowerCase());
+    var tint = AV_TINTS[h % AV_TINTS.length];
+    var letter = (n.replace(/[^\p{L}\p{N}]/gu, '')[0] || '?');
+    return '<span class="avm" style="background:' + tint + '">' + esc(letter) + '</span>';
   }
 
   function initials(name) {
