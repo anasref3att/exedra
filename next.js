@@ -157,23 +157,24 @@
   function markOf(name) {
     var n = String(name || 'room').toLowerCase();
     var h = hashOf(n);
-    var greys = ['#B8B1A6', '#8A8478', '#5E584D'];
-    var tint = '#6E5A34';
-    var a = h % 3, b = (h >>> 3) % 3, c = (h >>> 7) % 3;
-    var cx = 11 + ((h >>> 2) % 10), cy = 11 + ((h >>> 4) % 10), r = 6 + (h % 4);
-    var rot = ((h >>> 5) % 4) * 45;
-    var out = '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="' + greys[a] + '" opacity="0.92"/>';
-    if (b === 0) {
-      out += '<rect x="' + (12 - ((h >>> 6) % 5)) + '" y="' + (12 - ((h >>> 9) % 5)) +
-        '" width="13" height="13" rx="2" fill="' + greys[(a + 1) % 3] + '" transform="rotate(' + rot + ' 16 16)" opacity="0.72"/>';
-    } else if (b === 1) {
-      out += '<path d="M16 5 L27 27 L5 27 Z" fill="' + greys[(a + 1) % 3] + '" opacity="0.65"/>';
-    } else {
-      out += '<circle cx="' + (22 - ((h >>> 8) % 5)) + '" cy="' + (22 - ((h >>> 11) % 5)) + '" r="7" fill="' + greys[(a + 1) % 3] + '" opacity="0.55"/>';
-    }
-    if (c === 0) out += '<circle cx="25" cy="7" r="3" fill="' + tint + '"/>';
-    else if (c === 1) out += '<rect x="21" y="21" width="6" height="6" rx="1" fill="' + tint + '"/>';
-    else out += '<path d="M5 25 L13 25 L9 18 Z" fill="' + tint + '"/>';
+    var light = '#C9C2B4', mid = '#8A8478', deep = '#4E4941', tint = '#7A6238';
+    var greys = [light, mid, deep];
+    var a = h % 3, b = (h >>> 4) % 3, c = (h >>> 9) % 3;
+    var rot = ((h >>> 6) % 4) * 45;
+    var dx = ((h >>> 11) % 5) - 2, dy = ((h >>> 14) % 5) - 2;
+    var out = '';
+    // one dominant shape, big enough to read at 32px
+    if (a === 0) out += '<circle cx="' + (14 + dx) + '" cy="' + (16 + dy) + '" r="10" fill="' + mid + '"/>';
+    else if (a === 1) out += '<rect x="' + (4 + dx) + '" y="' + (6 + dy) + '" width="20" height="20" rx="4" fill="' + mid + '"/>';
+    else out += '<path d="M16 5 L28 27 L4 27 Z" fill="' + mid + '"/>';
+    // one counter-shape that cuts or overlaps it
+    if (b === 0) out += '<circle cx="' + (20 + dx) + '" cy="' + (11 + dy) + '" r="7" fill="' + light + '"/>';
+    else if (b === 1) out += '<rect x="' + (15 + dx) + '" y="' + (15 + dy) + '" width="13" height="13" rx="2" fill="' + light + '" transform="rotate(' + rot + ' 21 21)"/>';
+    else out += '<path d="M6 26 A10 10 0 0 1 26 26 Z" fill="' + light + '"/>';
+    // a single muted tint, small and off-centre
+    if (c === 0) out += '<circle cx="26" cy="6" r="3.5" fill="' + tint + '"/>';
+    else if (c === 1) out += '<rect x="2" y="22" width="7" height="7" rx="1.5" fill="' + tint + '"/>';
+    else out += '<path d="M25 25 L31 31 L25 31 Z" fill="' + tint + '"/>';
     return '<svg class="mk" viewBox="0 0 32 32" aria-hidden="true">' + out + '</svg>';
   }
 
