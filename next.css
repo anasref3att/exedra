@@ -1,20 +1,25 @@
 /* Exedra, in the same design as the app that is live now.
    Tokens are copied from the app's own stylesheet, not guessed. */
 
+/* Tokens from DESIGN.md: neutral base, one accent, colour only for state. */
 :root {
-  --bg: #08090b;
-  --panel: #0a0b0e;
-  --raised: #121317;
-  --ink: #f3f3f5;
-  --dim: #c6c7cd;
-  --faint: #9a9ba3;
-  --line: rgba(255, 255, 255, 0.08);
-  --line-strong: rgba(255, 255, 255, 0.16);
-  --accent: #ededf0;
-  --accent-ink: #0a0a0c;
-  --bad: #c96a62;
-  --radius: 14px;
-  --sans: "Inter Variable", Inter, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --bg: #0b0c0e;
+  --surface: #111214;
+  --surface-2: #17181b;
+  --panel: var(--surface);
+  --raised: var(--surface-2);
+  --line: #26282c;
+  --line-strong: #3a3d42;
+  --ink: #f2f3f5;
+  --dim: #b9bcc2;
+  --faint: #8b8f96;
+  --accent: #4c8dff;
+  --accent-ink: #08111f;
+  --ok: #3fb950;
+  --warn: #d29922;
+  --bad: #f85149;
+  --radius: 12px;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --head: 56px;
   --tabs: 64px;
@@ -307,3 +312,47 @@ main::-webkit-scrollbar-thumb, #memory::-webkit-scrollbar-thumb, #projects::-web
 .kv .v { flex: 1 1 auto; font-size: 14px; line-height: 1.45; color: var(--ink); overflow-wrap: anywhere; }
 a.btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
 #settings a, .item a { color: var(--ink); }
+
+/* ---------- the agora: the dashboard he had, made real ---------- */
+
+#agora { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+#agora .hero { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); padding: 20px 18px; }
+#agora .kicker { font: 500 11px/16px var(--sans); letter-spacing: 0.06em; text-transform: uppercase; color: var(--faint); }
+#agora .headline { margin: 10px 0 0; font-size: 28px; line-height: 32px; font-weight: 600; letter-spacing: -0.02em; color: var(--ink); }
+#agora .heroline { margin: 12px 0 0; font-size: 14px; line-height: 21px; color: var(--dim); }
+#agora .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 20px; }
+#agora .stats .n { font-size: 20px; line-height: 24px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+#agora .stats .k { margin-top: 4px; font-size: 12.5px; line-height: 18px; color: var(--faint); }
+#agora .msgcount { margin-top: 16px; font-size: 14px; line-height: 21px; color: var(--dim); }
+#agora .msgcount span { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+#agora .logbox { margin-top: 18px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); padding: 12px; }
+#agora .loghead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#agora .label { font: 500 11px/16px var(--sans); letter-spacing: 0.06em; text-transform: uppercase; color: var(--faint); }
+#agora .live { font: 500 11px/16px var(--sans); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ok); }
+#agora .live.off { color: var(--warn); }
+#agora .live.bad { color: var(--bad); }
+#agora .logline { display: flex; gap: 8px; align-items: baseline; padding-top: 10px; font-size: 13px; line-height: 19px; color: var(--dim); }
+#agora .logline .t { font: 11px/16px var(--mono); color: var(--faint); flex: 0 0 auto; font-variant-numeric: tabular-nums; }
+#agora .logline .who { color: var(--ink); flex: 0 0 auto; }
+#agora .logline .say { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#agora .logline .say bdi { unicode-bidi: isolate; }
+#agora .radarcard { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); padding: 16px 18px 8px; }
+#agora .active { font: 500 11px/16px var(--sans); letter-spacing: 0.06em; text-transform: uppercase; color: var(--faint); font-variant-numeric: tabular-nums; }
+#agora .radar { margin: 12px auto 8px; width: 210px; height: 210px; }
+#agora .radar svg { width: 100%; height: 100%; display: block; }
+#agora .radar .ring { fill: none; stroke: var(--line); stroke-width: 1; }
+#agora .radar .spoke { stroke: var(--line); stroke-width: 1; }
+#agora .radar .blip { fill: var(--accent); }
+#agora .radar .blip.recent { fill: var(--ok); }
+#agora .radar text { fill: var(--faint); font: 10px var(--sans); }
+#agora .emptylog { padding-top: 10px; font-size: 13px; color: var(--faint); }
+
+/* the top bar's right cluster */
+.icon.plus { margin-left: 2px; }
+.chip-count { min-width: 30px; height: 30px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-2); color: var(--dim); font: 500 12px/1 var(--sans); font-variant-numeric: tabular-nums; }
+.chip-count.unread { color: var(--ink); border-color: var(--line-strong); }
+#search .fieldrow { padding: 0 4px 4px; }
+#searchresults { max-height: 46vh; overflow-y: auto; }
+#searchresults .row { display: block; }
+#searchresults .row-name { display: block; font-size: 13.5px; color: var(--ink); }
+#searchresults .row-meta { display: block; margin-top: 2px; font: 11px/16px var(--mono); color: var(--faint); }
