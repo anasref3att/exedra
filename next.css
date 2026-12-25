@@ -100,13 +100,23 @@ main::-webkit-scrollbar-thumb:hover { background: #33333a; }
   font-size: 14.5px; font-weight: 600; color: var(--ink);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+.m.mine {
+  margin-left: -18px; margin-right: -18px;
+  padding-left: 18px; padding-right: 18px;
+  background: #0f0f11;
+}
 .m.mine .who { color: var(--accent); }
+.m.mine .who::before {
+  content: ""; display: inline-block; width: 5px; height: 5px; border-radius: 50%;
+  background: var(--accent); margin-right: 7px; vertical-align: 2px;
+}
 .m .to { font: 11px/1 var(--mono); color: var(--faint); letter-spacing: 0.02em; }
 .m .time { margin-left: auto; font: 11px/1 var(--mono); color: var(--faint); font-variant-numeric: tabular-nums; }
 .m .text {
   margin-top: 4px; white-space: pre-wrap; overflow-wrap: anywhere;
   font-size: 16px; line-height: 1.45; color: #dcdad5;
 }
+.m .text[dir="auto"] { text-align: start; }
 .m.mine .text { color: var(--ink); }
 .m.sys { text-align: center; font: 11.5px/1.6 var(--mono); color: var(--faint); padding: 14px 0 0; border: 0; }
 .m.q { padding-left: 13px; }
@@ -245,6 +255,7 @@ main::-webkit-scrollbar-thumb:hover { background: #33333a; }
 @media (min-width: 720px) {
   body { max-width: 720px; margin: 0 auto; border-left: 1px solid var(--line-soft); border-right: 1px solid var(--line-soft); }
   .feed { padding: 0 24px; }
+  .m.mine { margin-left: -24px; margin-right: -24px; padding-left: 24px; padding-right: 24px; }
   .composer { padding: 10px 16px 12px; }
   .sheet { max-width: 520px; margin: 0 auto 24px; border-radius: 18px; border: 1px solid var(--line); }
   .sheet-wrap { align-items: center; }
