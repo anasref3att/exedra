@@ -195,7 +195,8 @@ nav.tabs { flex: none; position: relative; z-index: 10; display: grid; grid-temp
 .row:first-child { border-top: 0; }
 .row-main { min-width: 0; flex: 1; }
 .row-name { display: block; font: 500 15px/21px var(--sans); color: var(--ink);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; unicode-bidi: plaintext; }
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; unicode-bidi: plaintext; 
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; overflow: hidden; }
 .row-meta { display: block; font: 400 12px/16px var(--mono); color: var(--ink-3); unicode-bidi: plaintext; }
 .row.pick.current .row-name { color: var(--ink); }
 .row.add .plus { width: 40px; height: 40px; border-radius: 6px; border: 1px solid var(--hair);
