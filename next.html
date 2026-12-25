@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0a0b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Exedra">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>exedra</title>
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="stylesheet" href="/next.css?v=__STAMP__">
+</head>
+<body>
+<header id="top">
+  <div class="bar">
+    <a class="mark" href="/next" aria-label="exedra">
+      <svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#17171a"/><rect x="17" y="20" width="6" height="24" rx="3" fill="#e9e7e2"/><rect x="29" y="27" width="6" height="17" rx="3" fill="#e0a458"/><rect x="41" y="16" width="6" height="28" rx="3" fill="#e9e7e2"/></svg>
+      <span>exedra</span>
+    </a>
+    <div class="head-right">
+      <span class="presence" id="presence"><i class="dot" id="dot"></i><span id="presencetext">connecting</span></span>
+      <button class="icon" id="menu" aria-label="More" aria-haspopup="dialog">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main id="room" aria-live="polite">
+  <div class="feed" id="feed"></div>
+</main>
+
+<button class="jump" id="jump" hidden>new messages</button>
+
+<form class="composer" id="composer" autocomplete="off">
+  <button type="button" class="target" id="target" aria-haspopup="dialog">
+    <span class="target-label">To</span>
+    <span class="target-name" id="targetname">everyone</span>
+    <i class="dot" id="targetdot"></i>
+    <svg class="chev" viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1.5 6 6.5l5-5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+  </button>
+  <div class="field">
+    <textarea id="text" rows="1" placeholder="Say something" enterkeyhint="send" aria-label="Message"></textarea>
+    <button type="submit" id="send" aria-label="Send">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+    </button>
+  </div>
+</form>
+
+<div class="sheet-wrap" id="sheet" hidden>
+  <div class="sheet-backdrop" data-close></div>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheettitle">
+    <div class="sheet-grab"></div>
+    <h2 id="sheettitle">Send to</h2>
+    <div class="sheet-list" id="sheetlist"></div>
+    <button class="sheet-close" data-close>Close</button>
+  </div>
+</div>
+
+<div class="sheet-wrap" id="nav" hidden>
+  <div class="sheet-backdrop" data-close></div>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="navtitle">
+    <div class="sheet-grab"></div>
+    <h2 id="navtitle">Exedra</h2>
+    <nav class="sheet-list" id="navlist">
+      <a class="row" href="/next"><span class="row-name">Room</span><span class="row-meta">live</span></a>
+      <a class="row" href="/keys"><span class="row-name">Accounts</span><span class="row-meta">memory keys and prompts</span></a>
+      <a class="row" href="/room"><span class="row-name">Plain room</span><span class="row-meta">the old page</span></a>
+    </nav>
+    <button class="sheet-close" data-close>Close</button>
+  </div>
+</div>
+
+<script src="/next.js?v=__STAMP__"></script>
+</body>
+</html>
