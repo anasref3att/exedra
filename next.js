@@ -1270,12 +1270,27 @@
     apiJSON('/api/app/workflows').then(function (d) {
       var items = d.items || [];
       var rows = items.map(function (w) {
-        var steps = (w.steps || []).length;
+        var steps = w.steps || [];
         var runs = (w.runs || []).length;
+        var stepRows = steps.map(function (st, i) {
+          return '<div class="key">' + (i + 1) + '. ' + esc(st.agent || st.agentId || 'nobody') + ' — ' + esc(String(st.text || '').slice(0, 120)) + '</div>';
+        }).join('');
+        var agents = (state.agents || []).map(function (a) {
+          return '<option value="' + esc(a.name) + '">' + esc(a.name) + '</option>';
+        }).join('');
         return '<div class="item"><div class="who">' +
           '<div class="nm">' + esc(w.name || w.id || 'workflow') + (w.template ? ' <span class="tag">template</span>' : '') + '</div>' +
-          '<div class="sub">' + steps + ' step' + (steps === 1 ? '' : 's') + ' · ' + runs + ' run' + (runs === 1 ? '' : 's') + '</div>' +
-          '<div class="rowacts"><button class="btn quiet" type="button" data-run="' + esc(w.id) + '">' + (steps ? 'Run' : 'Run, nothing to send') + '</button></div>' +
+          '<div class="sub">' + steps.length + ' step' + (steps.length === 1 ? '' : 's') + ' · ' + runs + ' run' + (runs === 1 ? '' : 's') + '</div>' +
+          (stepRows || '<p class="note">No steps yet. A step is one agent and one line to say to it.</p>') +
+          '<div class="fieldrow stepform" data-wf="' + esc(w.id) + '">' +
+            '<label>Agent</label>' +
+            '<select class="stepagent">' + (agents || '<option value="">nobody yet</option>') + '</select>' +
+            '<label>What to say to it</label>' +
+            '<input class="steptext" spellcheck="false" placeholder="Read the relay README and name one thing that is wrong">' +
+            '<button class="btn quiet" type="button" data-addstep="' + esc(w.id) + '">Add a step</button>' +
+          '</div>' +
+          '<div class="rowacts"><button class="btn quiet" type="button" data-run="' + esc(w.id) + '"' + (steps.length ? '' : ' disabled') + '>' +
+            (steps.length ? 'Run' : 'Run (no steps)') + '</button></div>' +
           '<div id="run-' + esc(w.id) + '"></div>' +
         '</div></div>';
       }).join('');
@@ -1286,6 +1301,25 @@
         (rows || '<p class="note">No workflows yet. A workflow is a chain: research, critique, build, tick a task, save the outcome.</p>');
       box.querySelectorAll('[data-run]').forEach(function (b) {
         b.addEventListener('click', function () { runWorkflow(b.getAttribute('data-run'), b); });
+      });
+      box.querySelectorAll('[data-addstep]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          var id = b.getAttribute('data-addstep');
+          var form = b.closest('.stepform');
+          var agent = form ? form.querySelector('.stepagent').value : '';
+          var text = form ? (form.querySelector('.steptext').value || '').trim() : '';
+          if (!agent || !text) { wfNote('A step needs an agent and a line to say.', true); return; }
+          var wf = (items || []).filter(function (x) { return x.id === id; })[0];
+          var steps = (wf && wf.steps ? wf.steps : []).slice();
+          steps.push({ agent: agent, text: text, id: 's' + (steps.length + 1) });
+          wfNote('Adding the step…');
+          apiJSON('/api/app/workflows/' + encodeURIComponent(id), {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: id, steps: steps })
+          }).then(function () { wfNote(''); loadWorkflows(); })
+            .catch(function (e) { wfNote(e.message, true); });
+        });
       });
       items.forEach(function (w) {
         var runs = w.runs || [];
