@@ -1,103 +1,182 @@
-/* Exedra, the new interface. One room, one scrolling surface, the composer
-   above the keyboard, and a target you can see before you type. */
 (function () {
   'use strict';
 
+  var QUICK = ['👍', '❤️', '😂', '👀'];
+  var PAGE = 60;
+
   var state = {
-    me: 'human',
-    agents: [],
-    lastId: 0,
-    to: 'all',
-    replyTo: 0,
-    stick: true,
+    me: 'you',
+    msgs: [],
+    byId: {},
     reactions: {},
-    open: {},          // message id -> emoji picker open
-    es: null
+    target: 'all',
+    replyTo: 0,
+    sending: false,
+    open: {},
+    shown: PAGE,
+    agents: []
   };
 
-  var feed = document.getElementById('feed');
-  var room = document.getElementById('room');
-  var textEl = document.getElementById('text');
-  var sendEl = document.getElementById('send');
-  var targetEl = document.getElementById('target');
-  var targetName = document.getElementById('targetname');
-  var targetDot = document.getElementById('targetdot');
-  var presenceText = document.getElementById('presencetext');
-  var dot = document.getElementById('dot');
-  var jump = document.getElementById('jump');
-  var sheet = document.getElementById('sheet');
-  var sheetList = document.getElementById('sheetlist');
-  var nav = document.getElementById('nav');
-  var composer = document.getElementById('composer');
-
-  var QUICK = ['👍', '❤️', '😂', '👀'];
-
+  function $(id) { return document.getElementById(id); }
   function esc(s) {
-    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function linkify(s) {
+    return esc(s).replace(/(https?:\/\/[^\s<]+)/g, function (u) {
+      var trail = '';
+      while (/[).,;:!?]$/.test(u)) { trail = u.slice(-1) + trail; u = u.slice(0, -1); }
+      return '<a href="' + u + '" target="_blank" rel="noopener noreferrer">' + u + '</a>' + trail;
     });
   }
-  function clock(ts) {
+  function when(ts) {
     var d = new Date(ts);
     if (isNaN(d)) return '';
-    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    var h = d.getHours(), m = d.getMinutes();
+    var ampm = h >= 12 ? 'PM' : 'AM';
+    h = h % 12; if (h === 0) h = 12;
+    return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m + ' ' + ampm;
   }
-  function initials(name) {
-    var n = String(name || '?').replace(/[^A-Za-z0-9]/g, '');
-    return (n.slice(0, 2) || '?').toLowerCase();
+  function dayKey(ts) {
+    var d = new Date(ts);
+    if (isNaN(d)) return '';
+    return d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate();
   }
-  function agent(name) {
-    for (var i = 0; i < state.agents.length; i++) {
-      if (state.agents[i].name.toLowerCase() === String(name).toLowerCase()) return state.agents[i];
-    }
-    return null;
+  function dayLabel(ts) {
+    var d = new Date(ts), now = new Date();
+    var a = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    var b = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    var days = Math.round((a - b) / 86400000);
+    if (days === 0) return 'today';
+    if (days === 1) return 'yesterday';
+    return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
   }
 
-  /* ---------- the room ---------- */
+  var feed = $('feed');
+  var room = $('room');
+  var composer = $('composer');
+  var memory = $('memory');
+  var textEl = $('text');
+  var sendBtn = $('send');
+  var targetBtn = $('target');
+  var targetName = $('targetname');
+  var targetDot = $('targetdot');
+  var jump = $('jump');
+  var replyStrip = $('replying');
+  var replyText = $('rq');
+  var sendErr = $('senderr');
+  var presenceText = $('presencetext');
+  var presenceDot = $('dot');
 
-  function renderMessage(m, prepend) {
-    if (m.id <= state.lastId && !prepend) return;
-    state.lastId = Math.max(state.lastId, m.id);
+  /* ---------- messages ---------- */
 
-    if (m.kind === 'join') {
-      var sys = document.createElement('div');
-      sys.className = 'm sys';
-      sys.textContent = m.text;
-      feed.appendChild(sys);
-      return;
-    }
+  function addMsg(m) {
+    if (!m || m.id == null) return false;
+    var id = String(m.id);
+    if (state.byId[id]) return false;
+    state.byId[id] = m;
+    state.msgs.push(m);
+    if (m.reactions) state.reactions[id] = m.reactions;
+    return true;
+  }
 
-    var mine = String(m.from).toLowerCase() === state.me.toLowerCase();
+  function quoteOf(m) {
+    var p = m.reply_to ? state.byId[String(m.reply_to)] : null;
+    if (!p) return '';
+    var snippet = String(p.text || '').replace(/\s+/g, ' ').slice(0, 90);
+    return '<div class="qline" dir="auto"><b>' + esc(p.from) + '</b> ' + esc(snippet) + '</div>';
+  }
+
+  function msgEl(m) {
+    var mine = String(m.from).toLowerCase() === String(state.me).toLowerCase();
     var el = document.createElement('article');
-    el.className = 'm' + (mine ? ' mine' : '') + (m.kind === 'question' ? ' q' : '');
+    el.className = 'm' + (mine ? ' mine' : '') + (m.kind === 'question' && !mine ? ' q' : '');
     el.dataset.id = m.id;
 
-    var toLabel = m.to === 'all' ? 'everyone' : (String(m.to).toLowerCase() === state.me.toLowerCase() ? 'you' : m.to);
-    el.innerHTML =
+    var toLabel = m.to === 'all' ? 'everyone' : (String(m.to).toLowerCase() === String(state.me).toLowerCase() ? 'you' : m.to);
+    var html =
       '<div class="top">' +
-        '<span class="who">' + esc(mine ? 'you' : m.from) + '</span>' +
+        '<span class="who" dir="auto">' + esc(mine ? 'you' : m.from) + '</span>' +
         '<span class="to">to ' + esc(toLabel) + '</span>' +
-        '<span class="time">' + clock(m.ts) + '</span>' +
+        '<span class="time">' + esc(when(m.ts)) + '</span>' +
       '</div>' +
-      '<div class="text" dir="auto">' + esc(m.text) + '</div>';
+      quoteOf(m) +
+      '<div class="text" dir="auto">' + linkify(m.text) + '</div>';
+    el.innerHTML = html;
 
     if (m.kind === 'question' && !mine) {
       var rb = document.createElement('button');
       rb.className = 'reply';
       rb.type = 'button';
       rb.textContent = 'Answer ' + m.from;
-      rb.addEventListener('click', function () {
-        setTarget(m.from);
-        state.replyTo = m.id;
-        textEl.focus();
-      });
+      rb.addEventListener('click', function () { startReply(m); });
       el.appendChild(rb);
     }
 
-    if (m.reactions) state.reactions[m.id] = m.reactions;
     el.appendChild(reactionRow(m.id));
-    feed.appendChild(el);
+    return el;
   }
+
+  function render() {
+    var start = Math.max(0, state.msgs.length - state.shown);
+    var frag = document.createDocumentFragment();
+
+    if (start > 0) {
+      var earlier = document.createElement('button');
+      earlier.type = 'button';
+      earlier.className = 'jump earlier';
+      earlier.style.position = 'static';
+      earlier.style.transform = 'none';
+      earlier.style.margin = '0 auto 10px';
+      earlier.textContent = 'earlier messages';
+      earlier.addEventListener('click', function () {
+        var firstEl = feed.querySelector('.m');
+        var anchor = firstEl ? firstEl.getAttribute('data-id') : null;
+        state.shown += PAGE;
+        render();
+        if (anchor) {
+          var back = feed.querySelector('[data-id="' + anchor + '"]');
+          if (back) room.scrollTop = back.offsetTop - 8;
+        }
+      });
+      frag.appendChild(earlier);
+    }
+
+    var lastDay = '';
+    for (var i = start; i < state.msgs.length; i++) {
+      var m = state.msgs[i];
+      if (m.kind === 'join') {
+        var sys = document.createElement('div');
+        sys.className = 'm sys';
+        sys.textContent = m.text;
+        frag.appendChild(sys);
+        continue;
+      }
+      var d = dayKey(m.ts);
+      if (d !== lastDay) {
+        var sep = document.createElement('div');
+        sep.className = 'day';
+        sep.textContent = dayLabel(m.ts);
+        frag.appendChild(sep);
+        lastDay = d;
+      }
+      frag.appendChild(msgEl(m));
+    }
+
+    feed.innerHTML = '';
+    feed.appendChild(frag);
+  }
+
+  function atBottom() {
+    return room.scrollHeight - room.scrollTop - room.clientHeight < 60;
+  }
+  function toBottom() {
+    room.scrollTop = room.scrollHeight;
+    jump.hidden = true;
+  }
+
+  /* ---------- reactions ---------- */
 
   function reactionRow(id) {
     var row = document.createElement('div');
@@ -109,18 +188,28 @@
 
   function fillReactions(row, id) {
     var rx = state.reactions[id] || {};
+    var names = [];
     row.innerHTML = '';
     Object.keys(rx).forEach(function (emoji) {
       var who = rx[emoji] || [];
-      var mine = who.some(function (n) { return String(n).toLowerCase() === state.me.toLowerCase(); });
+      var mineRx = who.some(function (n) { return String(n).toLowerCase() === String(state.me).toLowerCase(); });
+      who.forEach(function (n) { names.push(n + ' ' + emoji); });
       var chip = document.createElement('button');
       chip.type = 'button';
-      chip.className = 'chip' + (mine ? ' mine' : '');
-      chip.innerHTML = '<span>' + emoji + '</span><span class="n">' + who.length + '</span>';
-      chip.title = who.join(', ');
+      chip.className = 'chip' + (mineRx ? ' mine' : '');
+      chip.setAttribute('aria-label', emoji + ' from ' + who.join(', '));
+      chip.innerHTML = '<span>' + esc(emoji) + '</span><span class="n">' + who.length + '</span>';
       chip.addEventListener('click', function () { react(id, emoji); });
       row.appendChild(chip);
     });
+
+    if (names.length) {
+      var who = document.createElement('div');
+      who.className = 'who-rx';
+      who.textContent = names.join(' · ');
+      row.appendChild(who);
+    }
+
     if (state.open[id]) {
       var picker = document.createElement('div');
       picker.className = 'picker';
@@ -128,6 +217,7 @@
         var b = document.createElement('button');
         b.type = 'button';
         b.textContent = emoji;
+        b.setAttribute('aria-label', 'React ' + emoji);
         b.addEventListener('click', function () {
           state.open[id] = false;
           react(id, emoji);
@@ -151,240 +241,442 @@
   }
 
   function react(id, emoji) {
+    var mine = false;
+    var cur = (state.reactions[id] || {})[emoji] || [];
+    cur.forEach(function (n) { if (String(n).toLowerCase() === String(state.me).toLowerCase()) mine = true; });
     fetch('/api/reactions', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ from: state.me, message_id: id, emoji: emoji })
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from: state.me, message_id: Number(id), emoji: emoji, action: mine ? 'remove' : 'add' })
     }).then(function (r) {
-      if (!r.ok) throw new Error('relay answered ' + r.status);
+      if (!r.ok) throw new Error('reaction failed (' + r.status + ')');
       return r.json();
-    }).then(function (d) {
-      state.reactions[id] = d.reactions || {};
+    }).then(function (res) {
+      if (res && res.reactions) {
+        state.reactions[id] = res.reactions;
+      } else {
+        state.reactions[id] = state.reactions[id] || {};
+        var list = state.reactions[id][emoji] || [];
+        if (mine) {
+          list = list.filter(function (n) { return String(n).toLowerCase() !== String(state.me).toLowerCase(); });
+        } else if (!list.length) {
+          list = [state.me];
+        }
+        if (list.length) state.reactions[id][emoji] = list; else delete state.reactions[id][emoji];
+      }
       var row = feed.querySelector('[data-rx="' + id + '"]');
       if (row) fillReactions(row, id);
-    }).catch(function (e) { flash(e.message); });
+    }).catch(function () {});
   }
 
-  /* ---------- scrolling: one surface, pinned to the newest ---------- */
-
-  function nearBottom() {
-    return room.scrollHeight - room.scrollTop - room.clientHeight < 120;
-  }
-  function toBottom() {
-    room.scrollTop = room.scrollHeight;
-    jump.hidden = true;
-  }
-  room.addEventListener('scroll', function () {
-    state.stick = nearBottom();
-    if (state.stick) jump.hidden = true;
-  });
-  jump.addEventListener('click', function () { state.stick = true; toBottom(); });
-
-  /* ---------- the target picker ---------- */
+  /* ---------- target and reply ---------- */
 
   function setTarget(name) {
-    state.to = name || 'all';
-    if (state.to === 'all') {
-      targetName.textContent = 'everyone';
-      targetDot.classList.remove('on');
-    } else {
-      var a = agent(state.to);
-      targetName.textContent = state.to;
-      targetDot.classList.toggle('on', !!(a && a.online));
-    }
+    state.target = name || 'all';
+    state.replyTo = 0;
+    renderReplying();
+    var label = state.target === 'all' ? 'everyone' : state.target;
+    targetName.textContent = label;
+    var on = state.agents.some(function (a) {
+      return String(a.name).toLowerCase() === String(state.target).toLowerCase() && a.online;
+    });
+    targetDot.className = 'dot' + (on ? ' on' : '');
+    textEl.placeholder = state.target === 'all' ? 'Say something to everyone' : 'Write to ' + label;
+    textEl.focus();
   }
+
+  function startReply(m) {
+    state.target = m.from;
+    state.replyTo = m.id;
+    targetName.textContent = m.from;
+    renderReplying();
+    textEl.focus();
+  }
+
+  function renderReplying() {
+    if (!state.replyTo) { replyStrip.hidden = true; return; }
+    var m = state.byId[String(state.replyTo)];
+    replyStrip.hidden = false;
+    replyText.innerHTML = '<b>Answering ' + esc(m ? m.from : '') + '</b> ' +
+      esc(m ? String(m.text || '').replace(/\s+/g, ' ').slice(0, 70) : '');
+  }
+
+  /* ---------- sending ---------- */
+
+  function autogrow() {
+    textEl.style.height = 'auto';
+    textEl.style.height = Math.min(textEl.scrollHeight, 132) + 'px';
+  }
+
+  function send() {
+    if (state.sending) return;
+    var text = textEl.value.trim();
+    if (!text) return;
+    var body = { from: state.me, to: state.target, text: text, kind: 'message' };
+    if (state.replyTo) { body.kind = 'answer'; body.reply_to = Number(state.replyTo); }
+
+    state.sending = true;
+    sendBtn.disabled = true;
+    sendErr.hidden = true;
+
+    fetch('/api/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    }).then(function (r) {
+      if (!r.ok) {
+        return r.text().then(function (t) {
+          throw new Error(t ? t.replace(/\s+/g, ' ').slice(0, 120) : 'send failed (' + r.status + ')');
+        });
+      }
+      return r.json();
+    }).then(function (m) {
+      textEl.value = '';
+      autogrow();
+      state.replyTo = 0;
+      renderReplying();
+      if (addMsg(m)) render();
+      toBottom();
+    }).catch(function (e) {
+      sendErr.textContent = 'Not sent: ' + e.message + '. Your text is still here.';
+      sendErr.hidden = false;
+    }).then(function () {
+      state.sending = false;
+      sendBtn.disabled = false;
+      if (!sendErr.hidden) textEl.focus();
+    });
+  }
+
+  composer.addEventListener('submit', function (e) { e.preventDefault(); send(); });
+
+  var coarse = window.matchMedia('(pointer: coarse)').matches;
+  textEl.setAttribute('enterkeyhint', coarse ? 'enter' : 'send');
+  textEl.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !coarse) {
+      e.preventDefault();
+      send();
+    }
+  });
+  textEl.addEventListener('input', autogrow);
+
+  $('cancelreply').addEventListener('click', function () {
+    state.replyTo = 0;
+    renderReplying();
+    textEl.focus();
+  });
+
+  /* ---------- sheets ---------- */
+
+  var sheet = $('sheet');
+  var sheetList = $('sheetlist');
+  var nav = $('nav');
+  var opener = null;
+
+  function openSheet(el) {
+    opener = document.activeElement;
+    el.hidden = false;
+    var first = el.querySelector('button, a, [tabindex]');
+    if (first) first.focus();
+    document.addEventListener('keydown', sheetKeys, true);
+  }
+  function closeSheets() {
+    sheet.hidden = true;
+    nav.hidden = true;
+    document.removeEventListener('keydown', sheetKeys, true);
+    if (opener && opener.focus) opener.focus();
+    opener = null;
+  }
+  function sheetKeys(e) {
+    var open = sheet.hidden ? (nav.hidden ? null : nav) : sheet;
+    if (!open) return;
+    if (e.key === 'Escape') { e.preventDefault(); closeSheets(); return; }
+    if (e.key !== 'Tab') return;
+    var f = open.querySelectorAll('button, a[href], input, textarea, [tabindex]:not([tabindex="-1"])');
+    if (!f.length) return;
+    var first = f[0], last = f[f.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  }
+
+  document.querySelectorAll('[data-close]').forEach(function (el) {
+    el.addEventListener('click', closeSheets);
+  });
 
   function renderPicker() {
     sheetList.innerHTML = '';
     var everyone = document.createElement('button');
     everyone.type = 'button';
-    everyone.className = 'row pick' + (state.to === 'all' ? ' current' : '');
+    everyone.className = 'row pick' + (state.target === 'all' ? ' current' : '');
     everyone.innerHTML =
       '<span class="av">✳</span>' +
       '<span class="row-main"><span class="row-name">everyone</span>' +
       '<span class="row-meta">the whole room, human included</span></span>' +
-      (state.to === 'all' ? '<span class="tick">✓</span>' : '');
+      (state.target === 'all' ? '<span class="tick">✓</span>' : '');
     everyone.addEventListener('click', function () { setTarget('all'); closeSheets(); });
     sheetList.appendChild(everyone);
 
     state.agents.forEach(function (a) {
+      var name = a.name;
+      var on = !!a.online;
+      var last = a.last_seen ? 'last seen ' + when(a.last_seen) : (on ? 'on the line' : 'off the line');
       var row = document.createElement('button');
       row.type = 'button';
-      row.className = 'row pick' + (state.to === a.name ? ' current' : '');
-      var last = a.last ? 'last seen ' + new Date(a.last).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'not seen yet';
+      row.className = 'row pick' + (String(state.target).toLowerCase() === String(name).toLowerCase() ? ' current' : '');
       row.innerHTML =
-        '<span class="av">' + esc(initials(a.name)) + '</span>' +
-        '<span class="row-main"><span class="row-name">' + esc(a.name) + '</span>' +
-        '<span class="row-meta">' + (a.online ? 'on the line' : last) + '</span></span>' +
-        '<i class="dot' + (a.online ? ' on' : '') + '"></i>' +
-        (state.to === a.name ? '<span class="tick">✓</span>' : '');
-      row.addEventListener('click', function () { setTarget(a.name); closeSheets(); });
+        '<span class="av">' + esc(String(name).slice(0, 2)) + '</span>' +
+        '<span class="row-main"><span class="row-name" dir="auto">' + esc(name) + '</span>' +
+        '<span class="row-meta">' + esc(on ? 'on the line' : last) + '</span></span>' +
+        (on ? '<i class="dot on"></i>' : '<i class="dot"></i>') +
+        (String(state.target).toLowerCase() === String(name).toLowerCase() ? '<span class="tick">✓</span>' : '');
+      row.addEventListener('click', function () { setTarget(name); closeSheets(); });
       sheetList.appendChild(row);
     });
   }
 
-  function openSheet(el) { el.hidden = false; }
-  function closeSheets() { sheet.hidden = true; nav.hidden = true; }
-
-  targetEl.addEventListener('click', function () { renderPicker(); openSheet(sheet); });
-  document.getElementById('menu').addEventListener('click', function () { openSheet(nav); });
-  Array.prototype.forEach.call(document.querySelectorAll('[data-close]'), function (el) {
-    el.addEventListener('click', closeSheets);
-  });
-
-  /* ---------- presence ---------- */
-
-  function renderPresence() {
-    var online = state.agents.filter(function (a) { return a.online; });
-    dot.classList.toggle('on', online.length > 0);
-    if (!state.agents.length) { presenceText.textContent = 'no agents yet'; return; }
-    if (!online.length) { presenceText.textContent = 'agents away'; return; }
-    presenceText.textContent = online.length <= 2
-      ? online.map(function (a) { return a.name; }).join(' · ')
-      : online.length + ' on the line';
-  }
-
-  /* ---------- composer ---------- */
-
-  function autosize() {
-    textEl.style.height = 'auto';
-    textEl.style.height = Math.min(textEl.scrollHeight, 132) + 'px';
-    document.documentElement.style.setProperty('--composer-h', composer.offsetHeight + 'px');
-  }
-  textEl.addEventListener('input', autosize);
-  textEl.addEventListener('keydown', function (e) {
-    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
-      e.preventDefault();
-      composer.requestSubmit();
-    }
-  });
-
-  composer.addEventListener('submit', function (e) {
-    e.preventDefault();
-    var text = textEl.value.trim();
-    if (!text) return;
-    var payload = { from: state.me, to: state.to, text: text };
-    if (state.replyTo) { payload.kind = 'answer'; payload.reply_to = state.replyTo; }
-    textEl.value = '';
-    state.replyTo = 0;
-    autosize();
-    state.stick = true;
-    fetch('/api/messages', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(payload)
-    }).then(function (r) {
-      if (!r.ok) return r.text().then(function (t) { throw new Error(t || ('relay answered ' + r.status)); });
-    }).catch(function (err) { flash(err.message); });
-  });
-
-  /* ---------- the keyboard ---------- */
-
-  var vv = window.visualViewport;
-  function fit() {
-    if (!vv) return;
-    document.documentElement.style.setProperty('--app-h', vv.height + 'px');
-    if (state.stick) toBottom();
-  }
-  if (vv) {
-    vv.addEventListener('resize', fit);
-    vv.addEventListener('scroll', fit);
-    fit();
-  }
-  textEl.addEventListener('focus', function () {
-    state.stick = true;
-    setTimeout(toBottom, 160);
-  });
+  targetBtn.addEventListener('click', function () { renderPicker(); openSheet(sheet); });
+  $('menu').addEventListener('click', function () { openSheet(nav); });
 
   /* ---------- live ---------- */
 
-  function connect() {
-    if (state.es) state.es.close();
-    var es = new EventSource('/api/stream?since=' + state.lastId);
-    state.es = es;
-    es.onopen = function () { dot.classList.add('on'); };
-    es.onmessage = function (e) {
+  function load() {
+    return fetch('/api/state?after=0&limit=2000').then(function (r) { return r.json(); }).then(function (d) {
+      state.me = d.me || 'you';
+      state.agents = d.agents || [];
+      (d.messages || []).forEach(addMsg);
+      render();
+      toBottom();
+      presenceText.textContent = state.me;
+    });
+  }
+
+  function listen() {
+    if (!window.EventSource) return;
+    var es = new EventSource('/api/stream?name=' + encodeURIComponent(state.me));
+    es.onopen = function () { presenceDot.classList.add('on'); };
+    es.onerror = function () { presenceDot.classList.remove('on'); };
+    es.addEventListener('message', function (e) {
       var m;
-      try { m = JSON.parse(e.data); } catch (_) { return; }
-      var wasNear = nearBottom();
-      renderMessage(m);
-      if (wasNear || String(m.from).toLowerCase() === state.me.toLowerCase()) {
-        toBottom();
-      } else if (!jump.hidden || !state.stick) {
-        jump.hidden = false;
+      try { m = JSON.parse(e.data); } catch (err) { return; }
+      var near = atBottom();
+      if (addMsg(m)) {
+        render();
+        if (near) toBottom(); else jump.hidden = false;
       }
-    };
+    });
     es.addEventListener('reaction', function (e) {
       var d;
-      try { d = JSON.parse(e.data); } catch (_) { return; }
-      if (!d || !d.message_id) return;
-      state.reactions[d.message_id] = d.reactions || {};
-      var row = feed.querySelector('[data-rx="' + d.message_id + '"]');
-      if (row) fillReactions(row, d.message_id);
+      try { d = JSON.parse(e.data); } catch (err) { return; }
+      if (!d || d.message_id == null) return;
+      var id = String(d.message_id);
+      if (d.reactions) state.reactions[id] = d.reactions;
+      var row = feed.querySelector('[data-rx="' + id + '"]');
+      if (row) fillReactions(row, id);
     });
     es.addEventListener('presence', function (e) {
       try {
         var d = JSON.parse(e.data);
-        if (d && d.agents) { state.agents = d.agents; renderPresence(); }
-      } catch (_) {}
+        state.agents = d.agents || state.agents;
+      } catch (err) {}
     });
-    es.onerror = function () {
-      dot.classList.remove('on');
-      presenceText.textContent = 'reconnecting';
-      es.close();
-      setTimeout(connect, 1200);
-    };
   }
 
-  function flash(msg) {
-    var el = document.createElement('div');
-    el.className = 'm sys';
-    el.textContent = msg;
-    feed.appendChild(el);
-    toBottom();
-    setTimeout(function () { el.remove(); }, 4000);
+  jump.addEventListener('click', function () { toBottom(); });
+  room.addEventListener('scroll', function () {
+    if (atBottom()) jump.hidden = true;
+  });
+
+  /* ---------- memory ---------- */
+
+  var mem = { name: 'human', key: '', records: [], connected: false, busy: false };
+
+  function keyStore(name) {
+    try { return localStorage.getItem('exedra.key.' + name) || ''; } catch (e) { return ''; }
+  }
+  function keySave(name, key) {
+    try {
+      if (key) localStorage.setItem('exedra.key.' + name, key);
+      else localStorage.removeItem('exedra.key.' + name);
+    } catch (e) {}
   }
 
-  function stateBlock(title, body, retry) {
-    feed.innerHTML = '';
-    var el = document.createElement('div');
-    el.className = 'state';
-    el.innerHTML = '<h2>' + esc(title) + '</h2><p>' + body + '</p>';
-    if (retry) {
-      var b = document.createElement('button');
-      b.className = 'again';
-      b.type = 'button';
-      b.textContent = 'Try again';
-      b.addEventListener('click', function () { location.reload(); });
-      el.appendChild(b);
-    }
-    feed.appendChild(el);
+  function memoryShell() {
+    memory.innerHTML =
+      '<h1>Memory</h1>' +
+      '<p class="lede">Every account keeps its own records. The key you open with decides whose memory you see, and it opens nothing else.</p>' +
+      '<div class="fieldrow" id="mform">' +
+        '<label for="mname">Account</label>' +
+        '<input id="mname" name="account" autocomplete="username" autocapitalize="none" spellcheck="false">' +
+        '<label for="mkey">Memory key</label>' +
+        '<input id="mkey" type="password" autocomplete="off" spellcheck="false">' +
+        '<button class="btn primary" id="mopen" type="button">Open memory</button>' +
+      '</div>' +
+      '<p class="note" id="mnote" hidden></p>' +
+      '<div id="mlist"></div>';
+    $('mname').value = mem.name;
+    $('mkey').value = mem.key;
+    $('mopen').addEventListener('click', connect);
+    $('mkey').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); connect(); }
+    });
   }
+
+  function connect() {
+    var name = ($('mname').value || '').trim().toLowerCase();
+    var key = ($('mkey').value || '').trim();
+    if (!name || !key) { note('Give the account and its key.', true); return; }
+    mem.name = name;
+    mem.key = key;
+    keySave(name, key);
+    loadRecords();
+  }
+
+  function note(text, bad) {
+    var el = $('mnote');
+    if (!el) return;
+    el.hidden = !text;
+    el.textContent = text || '';
+    el.className = 'note' + (bad ? ' err' : '');
+  }
+
+  function loadRecords() {
+    note('Opening ' + mem.name + '…');
+    fetch('/api/memory/records?full=1', { headers: { 'x-exedra-key': mem.key } })
+      .then(function (r) {
+        if (r.status === 401) throw new Error('That key does not open ' + mem.name + '.');
+        if (!r.ok) throw new Error('memory did not load (' + r.status + ')');
+        return r.json();
+      })
+      .then(function (d) {
+        mem.records = d.records || [];
+        mem.connected = true;
+        note('');
+        drawRecords(d.total || mem.records.length);
+      })
+      .catch(function (e) {
+        mem.connected = false;
+        note(e.message, true);
+        var list = $('mlist');
+        if (list) list.innerHTML = '';
+      });
+  }
+
+  function drawRecords(total) {
+    var list = $('mlist');
+    if (!list) return;
+    var rows = mem.records.map(function (r) {
+      return '<article class="rec" data-id="' + esc(r.id) + '">' +
+        '<h3 dir="auto">' + esc(r.title) + '</h3>' +
+        '<div class="meta">' + esc(r.type || 'record') + ' · ' + esc(r.date || '') + (r.bytes ? ' · ' + r.bytes + ' bytes' : '') + '</div>' +
+        (r.body ? '<p dir="auto">' + esc(String(r.body).slice(0, 900)) + (String(r.body).length > 900 ? '…' : '') + '</p>' : '') +
+        '<div class="acts"><button class="btn quiet" type="button" data-del="' + esc(r.id) + '">Remove</button></div>' +
+      '</article>';
+    }).join('');
+
+    list.innerHTML =
+      '<div class="bar">' +
+        '<span class="count">' + (total || mem.records.length) + ' records · private to ' + esc(mem.name) + '</span>' +
+        '<button class="btn quiet" type="button" id="mforget">Forget key on this device</button>' +
+      '</div>' +
+      '<div class="bar"><button class="btn" type="button" id="mnew">New record</button></div>' +
+      '<div id="mnewform" hidden>' +
+        '<div class="fieldrow">' +
+          '<label for="ntitle">Title</label>' +
+          '<input id="ntitle" spellcheck="false">' +
+          '<label for="ntype">Type</label>' +
+          '<input id="ntype" value="note" spellcheck="false" autocapitalize="none">' +
+          '<label for="nbody">What it remembers</label>' +
+          '<textarea id="nbody"></textarea>' +
+          '<button class="btn primary" type="button" id="nsave">Save to ' + esc(mem.name) + '</button>' +
+        '</div>' +
+      '</div>' +
+      (rows || '<p class="note">Nothing recorded yet. The first record you save appears here.</p>');
+
+    $('mforget').addEventListener('click', function () {
+      keySave(mem.name, '');
+      mem.key = '';
+      mem.connected = false;
+      memoryShell();
+      note('Key removed from this device.', false);
+    });
+    $('mnew').addEventListener('click', function () {
+      $('mnewform').hidden = false;
+      $('ntitle').focus();
+    });
+    $('nsave').addEventListener('click', saveRecord);
+    list.querySelectorAll('[data-del]').forEach(function (b) {
+      b.addEventListener('click', function () { removeRecord(b.getAttribute('data-del')); });
+    });
+  }
+
+  function saveRecord() {
+    var title = ($('ntitle').value || '').trim();
+    var body = ($('nbody').value || '').trim();
+    var type = ($('ntype').value || 'note').trim() || 'note';
+    if (!title) { note('A record needs a title.', true); return; }
+    var id = (mem.name + '-' + title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-' + Date.now().toString(36)).slice(0, 90);
+    note('Saving…');
+    fetch('/api/memory/records', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-exedra-key': mem.key },
+      body: JSON.stringify({ id: id, title: title, type: type, body: body, date: new Date().toISOString().slice(0, 10) })
+    }).then(function (r) {
+      if (!r.ok) throw new Error('save failed (' + r.status + ')');
+      return r.json();
+    }).then(function () {
+      note('');
+      loadRecords();
+    }).catch(function (e) { note(e.message, true); });
+  }
+
+  function removeRecord(id) {
+    note('Removing…');
+    fetch('/api/memory/records/' + encodeURIComponent(id), {
+      method: 'DELETE',
+      headers: { 'x-exedra-key': mem.key }
+    }).then(function (r) {
+      if (!r.ok) throw new Error('remove failed (' + r.status + ')');
+      note('');
+      loadRecords();
+    }).catch(function (e) { note(e.message, true); });
+  }
+
+  /* ---------- route ---------- */
+
+  function showRoom() {
+    memory.hidden = true;
+    room.hidden = false;
+    composer.hidden = false;
+    jump.hidden = !(room.scrollHeight - room.scrollTop - room.clientHeight > 60);
+  }
+  function showMemory() {
+    room.hidden = true;
+    composer.hidden = true;
+    jump.hidden = true;
+    memory.hidden = false;
+    mem.name = mem.name || 'human';
+    mem.key = mem.key || keyStore(mem.name);
+    memoryShell();
+    if (mem.key) loadRecords();
+  }
+
+  function route() {
+    var path = location.pathname.replace(/\/+$/, '');
+    if (path === '/next/memory') { showMemory(); }
+    else { showRoom(); }
+  }
+  window.addEventListener('popstate', route);
 
   /* ---------- boot ---------- */
 
-  fetch('/api/state?after=0&limit=2000')
-    .then(function (r) {
-      if (!r.ok) throw new Error('relay answered ' + r.status);
-      return r.json();
-    })
-    .then(function (st) {
-      state.me = st.me || 'human';
-      state.agents = st.agents || [];
-      renderPresence();
-      setTarget('all');
-      var messages = st.messages || [];
-      if (!messages.length) {
-        stateBlock('Nothing has been said yet.', 'Add an agent, then say hello here. <code>POST /api/join</code> puts one on the line.');
-      } else {
-        messages.forEach(function (m) { renderMessage(m); });
-      }
-      requestAnimationFrame(toBottom);
-      autosize();
-      connect();
-    })
-    .catch(function () {
-      stateBlock('The relay is not answering.', 'Exedra needs the relay for the room. Check the connection, then try again.', true);
-      presenceText.textContent = 'offline';
-    });
+  load().then(function () {
+    route();
+    listen();
+  }).catch(function () {
+    route();
+    feed.innerHTML = '<div class="state"><h2>The line is not answering</h2>' +
+      '<p>The relay did not return the room. Check the connection and try again.</p>' +
+      '<button class="again" type="button" id="again">Try again</button></div>';
+    var again = $('again');
+    if (again) again.addEventListener('click', function () { location.reload(); });
+  });
 })();
