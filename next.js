@@ -8,6 +8,7 @@
 
   var state = {
     me: 'you',
+    peer: null,
     msgs: [],
     byId: {},
     reactions: {},
@@ -82,8 +83,15 @@
   var jump = $('jump');
   var cancelReply = $('cancelreply');
   var sendErr = $('senderr');
-  var presenceText = $('presencetext');
-  var presenceDot = $('presencedot');
+  var chats = $('chats');
+  var agentsScreen = $('agents');
+  var profile = $('profile');
+  var chatList = $('chatlist');
+  var agentList = $('agentlist');
+  var myAgents = $('myagents');
+  var screenTitle = $('screentitle');
+  var roomName = $('roomname');
+  var roomStatus = $('roomstatus');
 
   /* ---------- messages ---------- */
 
@@ -128,38 +136,45 @@
     return n;
   }
 
+  function initials(name) {
+    var n = String(name || '').replace(/[^\p{L}\p{N}]/gu, '');
+    return n.slice(0, 2);
+  }
+
+  function isMention(m) {
+    var me = String(state.me || '').toLowerCase();
+    var t = String(m.text || '').toLowerCase();
+    return t.indexOf('@' + me) > -1 || t.indexOf(me) > -1;
+  }
+
   function msgEl(m) {
     var mine = String(m.from).toLowerCase() === String(state.me).toLowerCase();
-    // the mark means: addressed to him, and still unanswered
-    var answered = state.msgs.some(function (x) { return Number(x.reply_to) === Number(m.id); });
-    var toMe = !mine && !answered && String(m.to || '').toLowerCase() === String(state.me).toLowerCase();
     var arabic = /[\u0600-\u06FF]/.test(String(m.text || ''));
     var el = document.createElement('article');
-    el.className = 'm' + (mine ? ' mine' : '') + (toMe ? ' tome' : '');
+    el.className = 'msg' + (mine ? ' mine' : '');
     el.dataset.id = m.id;
     el.id = 'm' + m.id;
 
+    var head = '<div class="head">' +
+      (mine ? '' : '<span class="name" dir="auto">' + esc(m.from) + '</span>') +
+      (isMention(m) && !mine ? '<span class="chipmention">Mentions you</span>' : '') +
+      '<span class="day">' + esc(when(m.ts)) + '</span>' +
+    '</div>';
+
     el.innerHTML =
-      '<div class="g" dir="ltr">' +
-        '<bdi>' + esc(mine ? 'you' : handleOf(m.from)) + '</bdi>' +
-        '<span class="t">' + esc(when(m.ts)) + '</span>' +
-      '</div>' +
-      '<div class="b">' +
+      (mine ? '' : '<span class="av sm">' + esc(initials(m.from)) + '</span>') +
+      '<div class="body">' + head +
         (m.reply_to ? quoteOf(m) : '') +
-        '<div class="txt' + (arabic ? ' ar' : '') + '" dir="auto">' + linkify(m.text) + '</div>' +
+        '<div class="bub' + (arabic ? ' ar' : '') + '" dir="auto">' + linkify(m.text) + '</div>' +
+        '<div class="foot">' +
+          (mine ? '<span class="tickmark" aria-label="the relay has it">\u2713</span>' : '') +
+        '</div>' +
       '</div>';
 
     var q = el.querySelector('[data-goto]');
-    if (q) {
-      q.addEventListener('click', function (e) {
-        e.preventDefault();
-        jumpTo(q.getAttribute('data-goto'));
-      });
-    }
+    if (q) q.addEventListener('click', function (e) { e.preventDefault(); jumpTo(q.getAttribute('data-goto')); });
 
-    // the row is the target: tapping the body opens the reaction picker, and
-    // an existing reaction is a button that toggles it
-    var body = el.querySelector('.b');
+    var body = el.querySelector('.body');
     body.addEventListener('click', function (e) {
       if (e.target.closest('a') || e.target.closest('[data-rx]')) return;
       state.open[m.id] = !state.open[m.id];
@@ -182,35 +197,44 @@
       earlier.textContent = 'earlier messages';
       earlier.addEventListener('click', function () {
         var firstId = state.msgs.length ? Number(state.msgs[0].id) : 1;
-        var prevH = room.scrollHeight, prevT = room.scrollTop;
+        var prevH = feed.scrollHeight, prevT = feed.scrollTop;
         earlier.disabled = true;
         page(Math.max(0, firstId - PAGE), PAGE).then(function (d) {
           (d.messages || []).forEach(addMsg);
           state.shown = state.msgs.length;
           render();
-          room.scrollTop = room.scrollHeight - prevH + prevT;
+          feed.scrollTop = feed.scrollHeight - prevH + prevT;
         }).catch(function () { earlier.disabled = false; });
       });
       frag.appendChild(earlier);
     }
 
     var lastDay = '';
+    var readTo = lastRead();
+    var dividerDone = false;
     for (var i = start; i < state.msgs.length; i++) {
       var m = state.msgs[i];
+      var d = dayKey(m.ts);
+      if (d !== lastDay) {
+        var sep = document.createElement('div');
+        sep.className = 'daysep';
+        sep.textContent = dayLabel(m.ts);
+        frag.appendChild(sep);
+        lastDay = d;
+      }
       if (m.kind === 'join') {
         var sys = document.createElement('div');
-        sys.className = 'sys';
+        sys.className = 'sysline';
         sys.textContent = m.text;
         frag.appendChild(sys);
         continue;
       }
-      var d = dayKey(m.ts);
-      if (d !== lastDay) {
-        var sep = document.createElement('div');
-        sep.className = 'day';
-        sep.innerHTML = '<span>' + esc(dayLabel(m.ts)) + '</span><i></i>';
-        frag.appendChild(sep);
-        lastDay = d;
+      if (!dividerDone && readTo && Number(m.id) > readTo && start + i > 0) {
+        var nd = document.createElement('div');
+        nd.className = 'newdiv';
+        nd.textContent = 'new';
+        frag.appendChild(nd);
+        dividerDone = true;
       }
       frag.appendChild(msgEl(m));
     }
@@ -218,13 +242,10 @@
     feed.innerHTML = '';
     feed.appendChild(frag);
 
-    // a wall of pasted text is not a message: four lines, and the rest on
-    // request. The test is the rendered height, never a character count, so a
-    // line of Arabic and a line of Latin are judged the same way.
-    var txts = feed.querySelectorAll('.m .txt');
+    var txts = feed.querySelectorAll('.msg .bub');
     for (var t = 0; t < txts.length; t++) {
       (function (el) {
-        var row = el.closest('.m');
+        var row = el.closest('.msg');
         var id = row ? row.getAttribute('data-id') : null;
         if (id && expanded[id]) { el.classList.add('open'); return; }
         if (el.scrollHeight <= el.clientHeight + 2) return;
@@ -243,10 +264,10 @@
   }
 
   function atBottom() {
-    return room.scrollHeight - room.scrollTop - room.clientHeight < 60;
+    return feed.scrollHeight - feed.scrollTop - feed.clientHeight < 60;
   }
   function toBottom() {
-    room.scrollTop = room.scrollHeight;
+    feed.scrollTop = feed.scrollHeight;
     jump.hidden = true;
   }
 
@@ -449,6 +470,75 @@
     textEl.focus();
   });
 
+  /* ---------- add an agent ---------- */
+
+  function adminKey() {
+    var k = '';
+    try { k = localStorage.getItem('exedra.key.human') || ''; } catch (e) {}
+    return k;
+  }
+
+  function openAddAgent() {
+    var note = $('anote');
+    if (note) { note.hidden = true; note.textContent = ''; }
+    var res = $('aresult');
+    if (res) res.innerHTML = '';
+    var inp = $('aname');
+    if (inp) inp.value = '';
+    openSheet($('addagent'));
+    if (inp) inp.focus();
+  }
+
+  function createAgent() {
+    var name = ($('aname').value || '').trim().toLowerCase();
+    var note = $('anote');
+    if (!name) { note.hidden = false; note.className = 'note err'; note.textContent = 'Give it a name first.'; return; }
+    var key = adminKey();
+    if (!key) {
+      note.hidden = false; note.className = 'note err';
+      note.textContent = 'This device has no admin key saved. Open Accounts and keys once with your key, then come back.';
+      return;
+    }
+    note.hidden = false; note.className = 'note'; note.textContent = 'Creating ' + name + '…';
+    fetch('/api/accounts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-exedra-key': key },
+      body: JSON.stringify({ name: name })
+    }).then(function (r) {
+      return r.json().then(function (d) { if (!r.ok) throw new Error(d.error || ('failed (' + r.status + ')')); return d; });
+    }).then(function (d) {
+      note.hidden = true;
+      $('aresult').innerHTML =
+        '<div class="kv"><span class="k">name</span><span class="v" dir="auto">' + esc(d.name) + '</span></div>' +
+        '<div class="kv"><span class="k">key</span><span class="v" dir="auto">' + esc(d.key) + '</span></div>' +
+        '<p class="note">Hand it this block, and it is on the line:</p>' +
+        '<p class="note code" id="aprompt">' + esc(location.origin + '/next  key: ' + d.key) + '</p>' +
+        '<div class="rowacts"><button class="btn" type="button" id="acopykey">Copy the key</button></div>';
+      $('acopykey').addEventListener('click', function () {
+        copyText(d.key);
+        $('acopykey').textContent = 'Copied';
+      });
+      loadAgents();
+    }).catch(function (e) {
+      note.hidden = false; note.className = 'note err'; note.textContent = e.message;
+    });
+  }
+
+  function copyText(t) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(t).catch(function () {});
+    }
+  }
+
+  function loadAgents() {
+    return apiJSON('/api/agents').then(function (d) {
+      state.agents = d.agents || state.agents;
+      if (!agentsScreen.hidden) drawAgents();
+      if (!profile.hidden) drawProfile();
+      if (!chats.hidden) drawChats();
+    }).catch(function () {});
+  }
+
   /* ---------- sheets ---------- */
 
   var sheet = $('sheet');
@@ -575,7 +665,6 @@
       state.shown = state.msgs.length;
       render();
       toBottom();
-      presenceText.textContent = state.me;
     });
   }
 
@@ -617,7 +706,7 @@
   }
 
   jump.addEventListener('click', function () { toBottom(); });
-  room.addEventListener('scroll', function () {
+  feed.addEventListener('scroll', function () {
     if (atBottom()) jump.hidden = true;
   });
 
@@ -787,30 +876,62 @@
   /* ---------- route ---------- */
 
   function tabsOn(which, title) {
-    ['agora', 'council', 'projects', 'memory'].forEach(function (k) {
+    ['chats', 'agents', 'profile'].forEach(function (k) {
       var el = document.getElementById('tab-' + k);
       if (el) el.className = 'tab' + (k === which ? ' on' : '');
     });
-    var names = { agora: 'Agora', council: 'Council', projects: 'Projects', memory: 'Memory' };
-    var el2 = document.getElementById('pagetitle');
-    if (el2) el2.textContent = title || names[which] || 'Agora';
+    var names = { chats: 'Chats', agents: 'Agents', profile: 'Profile', room: 'The room' };
+    if (screenTitle) screenTitle.textContent = title || names[which] || 'Exedra';
+  }
+
+  function wide() {
+    try { return window.matchMedia('(min-width: 900px)').matches; } catch (e) { return false; }
   }
 
   function hideAll() {
-    [room, memory, projects, accounts, roster, workflows, settings, more].forEach(function (el) {
+    [chats, room, agentsScreen, profile, memory, projects, accounts, roster, workflows, settings].forEach(function (el) {
       if (el) el.hidden = true;
     });
+    // on a desk the conversation list is a column that never leaves
+    if (chats && wide()) chats.hidden = false;
     composer.hidden = true;
     jump.hidden = true;
   }
 
-  function showRoom() {
+  function showChats() {
+    hideAll();
+    chats.hidden = false;
+    tabsOn('chats');
+    drawChats();
+  }
+
+  function showRoom(peer) {
     hideAll();
     room.hidden = false;
     composer.hidden = false;
-    jump.hidden = !(room.scrollHeight - room.scrollTop - room.clientHeight > 60);
-    tabsOn('agora');
-    chrome();
+    state.peer = peer || null;
+    if (roomName) roomName.textContent = peer || 'The room';
+    if (roomStatus) {
+      var a = (state.agents || []).filter(function (x) { return String(x.name).toLowerCase() === String(peer || '').toLowerCase(); })[0];
+      roomStatus.textContent = peer ? (onLine(a) ? 'on the line' : (a && a.last ? 'last heard ' + ago(a.last) + ' ago' : 'not heard yet')) : (state.agents || []).filter(onLine).length + ' on the line';
+    }
+    tabsOn(peer ? 'chats' : 'chats');
+    render();
+    toBottom();
+  }
+
+  function showAgents() {
+    hideAll();
+    agentsScreen.hidden = false;
+    tabsOn('agents');
+    drawAgents();
+  }
+
+  function showProfile() {
+    hideAll();
+    profile.hidden = false;
+    tabsOn('profile');
+    drawProfile();
   }
 
   /* ---------- the bar's one fact ---------- */
@@ -865,16 +986,16 @@
   // One fact at a time: how many lines are waiting for him, or how many agents
   // are on the line. Nothing else in the bar.
   function chrome() {
-    if (!presenceText) return;
-    var n = unreadCount();
-    var online = (state.agents || []).filter(onLine).length;
-    if (n > 0) {
-      presenceText.textContent = n + ' new';
-      if (presenceDot) presenceDot.className = 'sq';
-    } else {
-      presenceText.textContent = online ? online + ' on line' : 'nobody on line';
-      if (presenceDot) presenceDot.className = 'sq' + (online ? '' : ' off');
+    if (roomStatus && !room.hidden) {
+      var peer = state.peer;
+      if (peer) {
+        var a = (state.agents || []).filter(function (x) { return String(x.name).toLowerCase() === String(peer).toLowerCase(); })[0];
+        roomStatus.textContent = onLine(a) ? 'on the line' : (a && a.last ? 'last heard ' + ago(a.last) + ' ago' : 'not heard yet');
+      } else {
+        roomStatus.textContent = (state.agents || []).filter(onLine).length + ' on the line';
+      }
     }
+    if (!chats.hidden) drawChats();
   }
 
   function showProjects() {
@@ -927,14 +1048,130 @@
 
   function route() {
     var path = location.pathname.replace(/\/+$/, '');
-    if (path === '/next/council') { showRoom(); }
+    if (path === '/next/room') { showRoom(); }
+    else if (path === '/next/agents') { showAgents(); }
+    else if (path === '/next/profile') { showProfile(); }
     else if (path === '/next/memory') { showMemory(); }
     else if (path === '/next/projects') { showProjects(); }
     else if (path === '/next/accounts') { showAccounts(); }
     else if (path === '/next/roster') { showRoster(); }
     else if (path === '/next/workflows') { showWorkflows(); }
     else if (path === '/next/settings') { showSettings(); }
-    else { showRoom(); }
+    else { showChats(); }
+  }
+
+  /* ---------- the conversation list ---------- */
+
+  function threadOf(peer) {
+    var pool = state.msgs.filter(function (m) {
+      if (!peer) return true;
+      var f = String(m.from).toLowerCase(), t = String(m.to || '').toLowerCase();
+      return f === peer.toLowerCase() || t === peer.toLowerCase();
+    });
+    return pool;
+  }
+
+  function preview(m) {
+    if (!m) return 'Nothing said yet';
+    var t = String(m.text || '').replace(/\s+/g, ' ').trim();
+    if (!t) return 'Nothing said yet';
+    var who = String(m.from).toLowerCase() === String(state.me).toLowerCase() ? 'You' : m.from;
+    return who + ': ' + t.slice(0, 60);
+  }
+
+  function drawChats() {
+    if (!chatList) return;
+    var agents = (state.agents || []).slice().sort(function (a, b) {
+      var la = threadOf(a.name), lb = threadOf(b.name);
+      var ta = la.length ? la[la.length - 1].ts : '';
+      var tb = lb.length ? lb[lb.length - 1].ts : '';
+      return tb.localeCompare(ta);
+    });
+    var roomMsgs = threadOf(null);
+    var roomLast = roomMsgs.length ? roomMsgs[roomMsgs.length - 1] : null;
+    var unread = unreadCount();
+
+    var rows = [];
+    rows.push('<a class="conv" href="/next/room">' +
+      '<span class="avstack"><span class="av">' + esc(initials('room')) + '</span>' +
+      (agents.length ? '<span class="av sm">' + esc(initials(agents[0].name)) + '</span>' : '') + '</span>' +
+      '<span class="convmain"><span class="convname">The room' +
+        (unread ? ' <span class="badge">' + unread + '</span>' : '') + '</span>' +
+        '<span class="convprev" dir="auto">' + esc(preview(roomLast)) + '</span></span>' +
+      '<span class="convday">' + esc(roomLast ? dayLabel(roomLast.ts) : '') + '</span></a>');
+
+    agents.forEach(function (a) {
+      var th = threadOf(a.name);
+      var last = th.length ? th[th.length - 1] : null;
+      var n = th.filter(function (m) {
+        return Number(m.id) > lastRead() && String(m.to || '').toLowerCase() === String(state.me).toLowerCase()
+          && String(m.from).toLowerCase() === String(a.name).toLowerCase();
+      }).length;
+      rows.push('<button class="conv" type="button" data-agent="' + esc(a.name) + '">' +
+        '<span class="avstack"><span class="av">' + esc(initials(a.name)) + '</span></span>' +
+        '<span class="convmain"><span class="convname">' + esc(a.name) +
+          (n ? ' <span class="badge">' + n + '</span>' : '') + '</span>' +
+          '<span class="convprev" dir="auto">' + esc(preview(last)) + '</span></span>' +
+        '<span class="convday">' + esc(last ? dayLabel(last.ts) : '') + '</span></button>');
+    });
+
+    chatList.innerHTML = rows.join('');
+    chatList.querySelectorAll('[data-agent]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        showRoom(b.getAttribute('data-agent'));
+        history.replaceState({}, '', '/next/room');
+      });
+    });
+  }
+
+  /* ---------- agents ---------- */
+
+  function agentRow(a, withAdd) {
+    var on = onLine(a);
+    return '<button class="row" type="button" data-open="' + esc(a.name) + '">' +
+      '<span class="av">' + esc(initials(a.name)) + '</span>' +
+      '<span class="row-main"><span class="row-name">' + esc(a.name) + '</span>' +
+        '<span class="row-meta">' + (a.runs || 'the relay') + ' \u00b7 1 group</span></span>' +
+      '<span class="statuschip' + (on ? ' on' : '') + '"><i class="dot"></i>' + (on ? 'on the line' : (a.last ? ago(a.last) + ' ago' : 'not heard')) + '</span>' +
+    '</button>';
+  }
+
+  function drawAgents() {
+    if (!agentList) return;
+    var agents = (state.agents || []).slice();
+    var rows = agents.map(function (a) { return agentRow(a); }).join('');
+    agentList.innerHTML = (rows || '<p class="note">No agent has joined yet. Add one and hand it the block.</p>') +
+      '<button class="row add" id="addagent" type="button"><span class="plus">+</span>' +
+      '<span class="row-main"><span class="row-name">Add an agent</span></span></button>';
+    agentList.querySelectorAll('[data-open]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        showRoom(b.getAttribute('data-open'));
+        history.replaceState({}, '', '/next/room');
+      });
+    });
+    $('addagent').addEventListener('click', openAddAgent);
+  }
+
+  /* ---------- profile ---------- */
+
+  function drawProfile() {
+    var name = '';
+    try { name = localStorage.getItem('exedra.display') || ''; } catch (e) {}
+    var label = name || state.me;
+    if ($('pname')) $('pname').textContent = label;
+    if ($('pid')) $('pid').textContent = state.me;
+    if ($('pav')) $('pav').textContent = initials(label);
+    if (myAgents) {
+      var agents = (state.agents || []).slice();
+      myAgents.innerHTML = (agents.map(function (a) { return agentRow(a); }).join('') ||
+        '<p class="note">No agent yet.</p>');
+      myAgents.querySelectorAll('[data-open]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          showRoom(b.getAttribute('data-open'));
+          history.replaceState({}, '', '/next/room');
+        });
+      });
+    }
   }
 
   function drawProjects() {
@@ -1415,13 +1652,9 @@
   });
 
   function setLive(on) {
-    // the bar carries the connection only when it is broken: one fact at a time
-    if (!on && presenceText) {
-      presenceText.textContent = 'offline';
-      if (presenceDot) presenceDot.className = 'sq off';
-    } else if (on) {
-      chrome();
-    }
+    // the room head says it plainly when the line drops
+    if (!on && roomStatus && !room.hidden) roomStatus.textContent = 'reconnecting';
+    else if (on) chrome();
   }
 
   /* ---------- search, plus, count ---------- */
@@ -1492,6 +1725,38 @@
   var moreTab = document.getElementById('tab-more');
   if (moreTab) moreTab.addEventListener('click', function () { openSheet(nav); });
 
+  // the room's own controls
+  var plusBtn = $('plusbtn');
+  if (plusBtn) plusBtn.addEventListener('click', function () { renderPicker(); openSheet(sheet); });
+
+  var createBtn = $('acreate');
+  if (createBtn) createBtn.addEventListener('click', createAgent);
+  var add2 = $('addagent2');
+  if (add2) add2.addEventListener('click', openAddAgent);
+
+  var copyBtn = $('pcopy');
+  if (copyBtn) copyBtn.addEventListener('click', function () {
+    copyText(state.me);
+    copyBtn.setAttribute('aria-label', 'Copied');
+  });
+
+  var editBtn = $('pedit');
+  if (editBtn) editBtn.addEventListener('click', function () {
+    var cur = '';
+    try { cur = localStorage.getItem('exedra.display') || ''; } catch (e) {}
+    var next = window.prompt('The name this device shows for you', cur || state.me);
+    if (next == null) return;
+    try { localStorage.setItem('exedra.display', next.trim()); } catch (e) {}
+    drawProfile();
+  });
+
+  var inviteBtn = $('pinvite');
+  if (inviteBtn) inviteBtn.addEventListener('click', function () {
+    copyText(location.origin + '/next');
+    inviteBtn.textContent = 'Link copied';
+    setTimeout(function () { inviteBtn.textContent = 'Invite friends'; }, 1500);
+  });
+
   /* ---------- boot ---------- */
 
   // ask for the faces by name: a family only arrives when something uses it,
@@ -1512,6 +1777,8 @@
       }
     } catch (e) {}
     listen();
+    loadAgents();
+    setInterval(function () { loadAgents(); }, 30000);
   }).catch(function () {
     route();
     feed.innerHTML = '<div class="state"><h2>The line is not answering</h2>' +
