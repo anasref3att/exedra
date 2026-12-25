@@ -497,7 +497,7 @@
     if (res) res.innerHTML = '';
     var inp = $('aname');
     if (inp) inp.value = '';
-    openSheet($('addagent'));
+    openSheet($('addagentsheet'));
     if (inp) inp.focus();
   }
 
