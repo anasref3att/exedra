@@ -370,7 +370,9 @@
     }).then(function (m) {
       textEl.value = '';
       autogrow();
+      sendState();
       state.replyTo = 0;
+      state.target = 'all';
       renderReplying();
       if (addMsg(m)) render();
       toBottom();
@@ -403,6 +405,9 @@
 
   $('cancelreply').addEventListener('click', function () {
     state.replyTo = 0;
+    // cancelling the answer puts the target back to the room: the line above
+    // the field must not keep saying a name he is no longer writing to
+    state.target = 'all';
     renderReplying();
     textEl.focus();
   });
