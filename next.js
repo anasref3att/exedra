@@ -540,7 +540,13 @@
       if (addMsg(m)) {
         render();
         if (near) toBottom(); else jump.hidden = false;
-        if (!agora.hidden) { dash.msgs = state.msgs.slice(); drawDash(); }
+        if (!agora.hidden) {
+          dash.msgs = state.msgs.slice();
+          // one more line in the room: the total moves with it, then the
+          // next read of the relay corrects it if anything else changed
+          dash.total = (typeof dash.total === 'number') ? dash.total + 1 : dash.msgs.length;
+          drawDash();
+        }
       }
     });
     es.addEventListener('reaction', function (e) {
@@ -755,7 +761,7 @@
 
   /* ---------- agora: what changed, who needs me, what is next ---------- */
 
-  var dash = { msgs: [], agents: [], tasks: { done: 0, total: 0 }, memory: null, busy: false };
+  var dash = { msgs: [], total: null, agents: [], tasks: { done: 0, total: 0 }, memory: null, busy: false };
 
   var dashTimer = null;
 
@@ -766,7 +772,9 @@
     drawAgora();
     if (dashTimer) clearInterval(dashTimer);
     dashTimer = setInterval(function () {
-      if (!agora.hidden) drawDash();
+      // ask the relay again, so a number on this screen is never a memory of
+      // the moment the page opened
+      if (!agora.hidden) drawAgora();
     }, 30000);
   }
 
@@ -785,6 +793,7 @@
     dash.busy = true;
     apiJSON('/api/state?limit=1000').then(function (d) {
       dash.msgs = d.messages || [];
+      dash.total = typeof d.count === 'number' ? d.count : dash.msgs.length;
       dash.agents = d.agents || dash.agents;
       return apiJSON('/api/agents');
     }).then(function (a) {
@@ -844,7 +853,10 @@
     label('st-agents', 'agent on the line', 'agents on the line');
     label('st-waiting', 'message waiting', 'messages waiting');
     label('st-tasks', 'task open', 'tasks open');
-    if ((el = $('st-msgs'))) el.textContent = String(dash.msgs.length);
+    // the room's total comes from the relay, not from the page of messages
+    // this screen happened to load; a failed read says so instead of a number
+    if ((el = $('st-msgs'))) el.textContent = (dash.failed || typeof dash.total !== 'number') ? '—' : String(dash.total);
+    if ((el = $('st-msgsword'))) el.textContent = (dash.total === 1) ? 'message' : 'messages';
 
     var log = $('loglines');
     if (log) {
@@ -852,8 +864,8 @@
       log.innerHTML = last.length ? last.map(function (m) {
         return '<div class="logline">' +
           '<span class="t">' + esc(when(m.ts)) + '</span>' +
-          '<span class="who">' + esc(m.from) + '</span>' +
-          '<span class="say" dir="auto">' + esc(String(m.text || '').slice(0, 90)) + '</span>' +
+          '<span class="who" dir="auto">' + esc(m.from) + '</span>' +
+          '<span class="say" dir="auto">' + esc(String(m.text || '')) + '</span>' +
         '</div>';
       }).join('') : '<p class="emptylog">Nothing has been said yet. The first line you send appears here.</p>';
     }
@@ -883,7 +895,7 @@
     list.innerHTML = agents.map(function (a) {
       var seen = ago(a.last);
       return '<div class="presence-row">' +
-        '<span class="who">' + esc(a.name) + '</span>' +
+        '<span class="who" dir="auto">' + esc(a.name) + '</span>' +
         '<span class="when">' + (seen === 'now' ? 'now' : seen + ' ago') + '</span>' +
       '</div>';
     }).join('');
@@ -1005,13 +1017,13 @@
         var tasks = pr.tasks || [];
         var done = tasks.filter(function (t) { return t && t.done; }).length;
         var taskRows = tasks.map(function (t) {
-          return '<div class="presence-row"><span class="who">' + esc(String(t.title || t.text || t.id || 'task')) + '</span>' +
+          return '<div class="presence-row"><span class="who" dir="auto">' + esc(String(t.title || t.text || t.id || 'task')) + '</span>' +
             '<span class="when">' + (t.done ? 'done' : 'open') + '</span></div>';
         }).join('');
         return '<div class="item"><div class="who">' +
-          '<div class="nm">' + esc(pr.name || pr.id) +
-            (pr.owner && String(pr.owner).toLowerCase() !== 'any' ? ' <span class="tag">' + esc(pr.owner) + '</span>' : '') + '</div>' +
-          '<div class="sub">' + done + '/' + tasks.length + ' tasks done' + (pr.goal ? ' · ' + esc(String(pr.goal).slice(0, 80)) : '') + '</div>' +
+          '<div class="nm" dir="auto">' + esc(pr.name || pr.id) +
+            (pr.owner && String(pr.owner).toLowerCase() !== 'any' ? ' <span class="tag" dir="auto">' + esc(pr.owner) + '</span>' : '') + '</div>' +
+          '<div class="sub">' + done + '/' + tasks.length + ' tasks done' + (pr.goal ? ' · <span dir="auto">' + esc(String(pr.goal)) + '</span>' : '') + '</div>' +
           (taskRows || '<p class="note">No tasks on this project yet.</p>') +
         '</div></div>';
       }).join('');
@@ -1209,7 +1221,7 @@
       var online = agents.filter(onLine).length;
       var rows = agents.map(function (a) {
         return '<div class="item"><div class="who">' +
-          '<div class="nm">' + esc(a.name) +
+          '<div class="nm" dir="auto">' + esc(a.name) +
             (a.name === me ? ' <span class="tag">you</span>' : '') +
             (onLine(a) ? ' <span class="tag on">on the line</span>' : '') +
           '</div>' +
