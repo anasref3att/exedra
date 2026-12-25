@@ -1052,14 +1052,69 @@
     loadWorkflows();
   }
 
+  function appKey() {
+    var k = '';
+    try {
+      k = mem.key || keyStore(mem.name || 'human') || localStorage.getItem('exedra-key') || '';
+    } catch (e) {}
+    return k || '';
+  }
+
+  function runWorkflow(id, btn) {
+    var key = appKey();
+    var box = $('run-' + id);
+    if (!key) {
+      if (box) box.innerHTML = '<p class="note err">Running needs the memory key this browser holds. Open Memory and save it once.</p>';
+      return;
+    }
+    if (btn) { btn.disabled = true; btn.textContent = 'Running…'; }
+    apiJSON('/api/app/workflows/' + encodeURIComponent(id) + '/run', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-exedra-key': key }
+    }).then(function (d) {
+      var run = d.run || {};
+      if (btn) { btn.disabled = false; btn.textContent = 'Run again'; }
+      drawRun(id, run);
+    }).catch(function (e) {
+      if (btn) { btn.disabled = false; btn.textContent = 'Run'; }
+      if (box) box.innerHTML = '<p class="note err">' + esc(e.message) + '</p>';
+    });
+  }
+
+  function drawRun(id, run) {
+    var box = $('run-' + id);
+    if (!box || !run) return;
+    var steps = run.steps || [];
+    apiJSON('/api/state?limit=400').then(function (d) {
+      var msgs = d.messages || [];
+      var byReply = {};
+      msgs.forEach(function (m) { if (m.reply_to) byReply[m.reply_to] = m; });
+      var rows = steps.map(function (st) {
+        var answer = byReply[st.message_id];
+        return '<div class="item"><div class="who">' +
+          '<div class="nm">' + esc(st.agent) + (answer ? ' <span class="tag on">answered</span>' : ' <span class="tag">waiting</span>') + '</div>' +
+          '<div class="sub">sent as message ' + st.message_id + '</div>' +
+          '<div class="key">' + esc(st.text) + '</div>' +
+          (answer ? '<div class="key">answer ' + answer.id + ': ' + esc(answer.text) + '</div>' : '') +
+        '</div></div>';
+      }).join('');
+      box.innerHTML = '<div class="bar"><span class="count">run ' + esc(run.id || '') + ' by ' + esc(run.by || '') + ' · ' + steps.length + ' step' + (steps.length === 1 ? '' : 's') + '</span></div>' + rows;
+    }).catch(function (e) {
+      box.innerHTML = '<p class="note err">' + esc(e.message) + '</p>';
+    });
+  }
+
   function loadWorkflows() {
     apiJSON('/api/app/workflows').then(function (d) {
       var items = d.items || [];
       var rows = items.map(function (w) {
         var steps = (w.steps || []).length;
+        var runs = (w.runs || []).length;
         return '<div class="item"><div class="who">' +
           '<div class="nm">' + esc(w.name || w.id || 'workflow') + (w.template ? ' <span class="tag">template</span>' : '') + '</div>' +
-          '<div class="sub">' + steps + ' step' + (steps === 1 ? '' : 's') + '</div>' +
+          '<div class="sub">' + steps + ' step' + (steps === 1 ? '' : 's') + ' · ' + runs + ' run' + (runs === 1 ? '' : 's') + '</div>' +
+          '<div class="rowacts"><button class="btn quiet" type="button" data-run="' + esc(w.id) + '">' + (steps ? 'Run' : 'Run, nothing to send') + '</button></div>' +
+          '<div id="run-' + esc(w.id) + '"></div>' +
         '</div></div>';
       }).join('');
       var box = $('wlist');
@@ -1067,6 +1122,13 @@
       box.innerHTML =
         '<div class="bar"><span class="count">' + items.length + ' workflow' + (items.length === 1 ? '' : 's') + '</span></div>' +
         (rows || '<p class="note">No workflows yet. A workflow is a chain: research, critique, build, tick a task, save the outcome.</p>');
+      box.querySelectorAll('[data-run]').forEach(function (b) {
+        b.addEventListener('click', function () { runWorkflow(b.getAttribute('data-run'), b); });
+      });
+      items.forEach(function (w) {
+        var runs = w.runs || [];
+        if (runs.length) drawRun(w.id, runs[runs.length - 1]);
+      });
     }).catch(function (e) {
       var box = $('wlist');
       if (box) box.innerHTML = '<p class="note err">' + esc(e.message) + '</p>';
