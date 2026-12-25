@@ -804,9 +804,12 @@
         .catch(function () { dash.memory = null; });
     }).then(function () {
       dash.busy = false;
+      dash.failed = false;
       drawDash();
     }).catch(function () {
+      // a failed read is not a zero: say so instead of drawing a confident 0
       dash.busy = false;
+      dash.failed = true;
       drawDash();
     });
   }
@@ -835,9 +838,9 @@
       var k = n.parentNode.querySelector('.k');
       if (k) k.textContent = (n.textContent === '1') ? one : many;
     }
-    if ((el = $('st-agents'))) el.textContent = String(online);
-    if ((el = $('st-waiting'))) el.textContent = String(waiting);
-    if ((el = $('st-tasks'))) el.textContent = String(open);
+    if ((el = $('st-agents'))) el.textContent = dash.failed ? '—' : String(online);
+    if ((el = $('st-waiting'))) el.textContent = dash.failed ? '—' : String(waiting);
+    if ((el = $('st-tasks'))) el.textContent = dash.failed ? '—' : String(open);
     label('st-agents', 'agent on the line', 'agents on the line');
     label('st-waiting', 'message waiting', 'messages waiting');
     label('st-tasks', 'task open', 'tasks open');
@@ -859,6 +862,13 @@
   }
 
   function drawPresence() {
+    if (dash.failed) {
+      var box0 = $('presencelist');
+      var act0 = $('radaractive');
+      if (act0) act0.textContent = 'not read';
+      if (box0) box0.innerHTML = '<p class="presence-empty">The relay did not answer just now, so this is unknown rather than empty. Reload to ask again.</p>';
+      return;
+    }
     var agents = dash.agents.filter(onLine).sort(function (a, b) {
       return new Date(b.last).getTime() - new Date(a.last).getTime();
     });
