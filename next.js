@@ -148,6 +148,35 @@
     return n;
   }
 
+  function hashOf(str) {
+    var h = 2166136261 >>> 0;
+    for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+    return h;
+  }
+  // a mark is generated from the handle, so the same agent always wears the same shape
+  function markOf(name) {
+    var n = String(name || 'room').toLowerCase();
+    var h = hashOf(n);
+    var greys = ['#B8B1A6', '#8A8478', '#5E584D'];
+    var tint = '#6E5A34';
+    var a = h % 3, b = (h >>> 3) % 3, c = (h >>> 7) % 3;
+    var cx = 11 + ((h >>> 2) % 10), cy = 11 + ((h >>> 4) % 10), r = 6 + (h % 4);
+    var rot = ((h >>> 5) % 4) * 45;
+    var out = '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="' + greys[a] + '" opacity="0.92"/>';
+    if (b === 0) {
+      out += '<rect x="' + (12 - ((h >>> 6) % 5)) + '" y="' + (12 - ((h >>> 9) % 5)) +
+        '" width="13" height="13" rx="2" fill="' + greys[(a + 1) % 3] + '" transform="rotate(' + rot + ' 16 16)" opacity="0.72"/>';
+    } else if (b === 1) {
+      out += '<path d="M16 5 L27 27 L5 27 Z" fill="' + greys[(a + 1) % 3] + '" opacity="0.65"/>';
+    } else {
+      out += '<circle cx="' + (22 - ((h >>> 8) % 5)) + '" cy="' + (22 - ((h >>> 11) % 5)) + '" r="7" fill="' + greys[(a + 1) % 3] + '" opacity="0.55"/>';
+    }
+    if (c === 0) out += '<circle cx="25" cy="7" r="3" fill="' + tint + '"/>';
+    else if (c === 1) out += '<rect x="21" y="21" width="6" height="6" rx="1" fill="' + tint + '"/>';
+    else out += '<path d="M5 25 L13 25 L9 18 Z" fill="' + tint + '"/>';
+    return '<svg class="mk" viewBox="0 0 32 32" aria-hidden="true">' + out + '</svg>';
+  }
+
   function initials(name) {
     var n = String(name || '').replace(/[^\p{L}\p{N}]/gu, '');
     return n.slice(0, 2);
@@ -174,7 +203,7 @@
     '</div>';
 
     el.innerHTML =
-      (mine ? '' : '<span class="av sm">' + esc(initials(m.from)) + '</span>') +
+      (mine ? '' : '<span class="av sm">' + markOf(m.from) + '</span>') +
       '<div class="body">' + head +
         '<div class="bub' + (arabic ? ' ar' : '') + '" dir="auto">' +
           (m.reply_to ? quoteOf(m) : '') +
@@ -1090,7 +1119,7 @@
         box.innerHTML = list.map(function (a) {
           var isMe = String(a.name).toLowerCase() === String(d.me || '').toLowerCase();
           return '<div class="row" data-acct="' + esc(a.name) + '">' +
-            '<span class="av">' + esc(initials(a.name)) + '</span>' +
+            '<span class="av">' + markOf(a.name) + '</span>' +
             '<span class="row-main"><span class="row-name">' + esc(a.name) + (isMe ? ' <span class="tag">you</span>' : '') + '</span>' +
               '<span class="row-meta">' + (a.messages || 0) + ' messages \u00b7 ' + (a.records || 0) + ' records' +
               (a.admin ? ' \u00b7 admin' : '') + '</span></span>' +
@@ -1195,8 +1224,8 @@
 
     var rows = [];
     rows.push('<a class="conv" href="/next/room">' +
-      '<span class="avstack"><span class="av">' + esc(initials('room')) + '</span>' +
-      (agents.length ? '<span class="av sm">' + esc(initials(agents[0].name)) + '</span>' : '') + '</span>' +
+      '<span class="avstack"><span class="av">' + markOf('room') + '</span>' +
+      (agents.length ? '<span class="av sm">' + markOf(agents[0].name) + '</span>' : '') + '</span>' +
       '<span class="convmain"><span class="convname">The room' +
         (unread ? ' <span class="badge">' + unread + '</span>' : '') + '</span>' +
         '<span class="convprev" dir="auto">' + esc(preview(roomLast)) + '</span></span>' +
@@ -1210,7 +1239,7 @@
           && String(m.from).toLowerCase() === String(a.name).toLowerCase();
       }).length;
       rows.push('<button class="conv" type="button" data-agent="' + esc(a.name) + '">' +
-        '<span class="avstack"><span class="av">' + esc(initials(a.name)) + '</span></span>' +
+        '<span class="avstack"><span class="av">' + markOf(a.name) + '</span></span>' +
         '<span class="convmain"><span class="convname">' + esc(a.name) +
           (n ? ' <span class="badge">' + n + '</span>' : '') + '</span>' +
           '<span class="convprev" dir="auto">' + esc(preview(last)) + '</span></span>' +
@@ -1238,7 +1267,7 @@
   function agentRow(a, withAdd) {
     var on = onLine(a);
     return '<button class="row" type="button" data-open="' + esc(a.name) + '">' +
-      '<span class="av">' + esc(initials(a.name)) + '</span>' +
+      '<span class="av">' + markOf(a.name) + '</span>' +
       '<span class="row-main"><span class="row-name">' + esc(a.name) + '</span>' +
         '<span class="row-meta">' + (a.runs || 'the relay') + ' \u00b7 1 group</span></span>' +
       '<span class="statuschip' + (on ? ' on' : '') + '"><i class="dot"></i>' + (on ? 'on the line' : (a.last ? ago(a.last) + ' ago' : 'not heard')) + '</span>' +
@@ -1269,7 +1298,7 @@
     var label = name || state.me;
     if ($('pname')) $('pname').textContent = label;
     if ($('pid')) $('pid').textContent = state.me;
-    if ($('pav')) $('pav').textContent = initials(label);
+    if ($('pav')) $('pav').innerHTML = markOf(label);
     if (myAgents) {
       var agents = (state.agents || []).slice();
       myAgents.innerHTML = (agents.map(function (a) { return agentRow(a); }).join('') ||
