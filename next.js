@@ -825,10 +825,12 @@
   function drawDash() {
     var online = dash.agents.filter(onLine).length;
     var el;
-    var answered = {};
-    dash.msgs.forEach(function (m) { if (m.reply_to) answered[m.reply_to] = true; });
+    // what arrived for him since the last time he wrote: that is the only count
+    // that changes what he does next
+    var lastMine = 0;
+    dash.msgs.forEach(function (m) { if (m.from === state.me && m.id > lastMine) lastMine = m.id; });
     var waiting = dash.msgs.filter(function (m) {
-      return m.to === 'human' && m.from !== 'human' && !answered[m.id];
+      return m.id > lastMine && m.to === state.me && m.from !== state.me;
     }).length;
     if ((el = $('st-waiting'))) el.textContent = String(waiting);
     if ((el = $('st-tasks'))) el.textContent = String(dash.tasks.total - dash.tasks.done);
