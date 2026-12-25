@@ -21,8 +21,8 @@ The base is neutral. Grey carries the whole interface; colour is information.
 | `--dim` | `#b9bcc2` | secondary text, 4.5:1 on `--bg` |
 | `--faint` | `#8b8f96` | labels only, never body text |
 
-One accent, used only for the primary action on a screen and for the selected
-tab. Nothing else is ever accent coloured.
+One accent, used only for the primary action of a screen or a row and for the
+selected tab. Nothing else is ever accent coloured.
 
 | Token | Value | Use |
 | --- | --- | --- |
@@ -73,7 +73,7 @@ A 4/8 scale, and only this: `4, 8, 12, 16, 24, 32, 48`.
 
 - Body and secondary text: 4.5:1 minimum against what sits behind it.
 - Labels and disabled text: 3:1 minimum, and never used for anything a person has to read to act.
-- Focus is visible: a 2px `--accent` ring, never removed.
+- Focus is visible: a 2px `--ink` ring, never removed. The accent is never used for focus.
 
 ## 5. The first screen
 
