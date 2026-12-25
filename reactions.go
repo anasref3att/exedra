@@ -96,6 +96,14 @@ func (r *Room) messagesWithReactions(after int64, limit int) []Message {
 	return out
 }
 
+// messageCount is how many messages the room holds right now, whatever page a
+// reader asked for. It is the only number the hero's room count uses.
+func (r *Room) messageCount() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return len(r.msgs)
+}
+
 type reactionRequest struct {
 	From    string `json:"from"`
 	Message int64  `json:"message_id"`
