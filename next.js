@@ -827,9 +827,20 @@
     var el;
     // what arrived for him since the last time he wrote: that is the only count
     // that changes what he does next
+    var open = dash.tasks.total - dash.tasks.done;
+    var waiting = sinceHeSpoke();
+    function label(id, one, many) {
+      var n = $(id);
+      if (!n) return;
+      var k = n.parentNode.querySelector('.k');
+      if (k) k.textContent = (n.textContent === '1') ? one : many;
+    }
     if ((el = $('st-agents'))) el.textContent = String(online);
-    if ((el = $('st-waiting'))) el.textContent = String(sinceHeSpoke());
-    if ((el = $('st-tasks'))) el.textContent = String(dash.tasks.total - dash.tasks.done);
+    if ((el = $('st-waiting'))) el.textContent = String(waiting);
+    if ((el = $('st-tasks'))) el.textContent = String(open);
+    label('st-agents', 'agent on the line', 'agents on the line');
+    label('st-waiting', 'message waiting', 'messages waiting');
+    label('st-tasks', 'task open', 'tasks open');
     if ((el = $('st-msgs'))) el.textContent = String(dash.msgs.length);
 
     var log = $('loglines');
