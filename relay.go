@@ -249,7 +249,9 @@ func (r *Room) unsubscribe(s *subscriber) {
 		if a.conns <= 0 {
 			a.conns = 0
 			a.Online = false
-			a.Last = time.Now().UTC().Format(time.RFC3339Nano)
+			// a closed connection is not something the room heard. Writing
+			// the clock here made someone who had just left look like they
+			// had just spoken.
 		}
 	}
 }
