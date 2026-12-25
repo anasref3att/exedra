@@ -641,7 +641,7 @@
       row.className = 'row pick' + (String(state.target).toLowerCase() === String(name).toLowerCase() ? ' current' : '');
       row.innerHTML =
         '<span class="av">' + esc(String(name).slice(0, 2)) + '</span>' +
-        '<span class="row-main"><span class="row-name" dir="auto">' + esc(name) + '</span>' +
+        '<span class="row-main"><span class="row-name">' + esc(name) + '</span>' +
         '<span class="row-meta">' + esc(on ? 'on the line' : last) + '</span></span>' +
         (on ? '<i class="dot on"></i>' : '<i class="dot"></i>') +
         (String(state.target).toLowerCase() === String(name).toLowerCase() ? '<span class="tick">✓</span>' : '');
@@ -1326,10 +1326,10 @@
         var dn = ts.filter(function (t) { return t && t.done; }).length;
         var taskRows = ts.map(function (t) {
           return '<div class="row" dir="auto"><span class="box' + (t.done ? ' done' : '') + '"></span>' +
-            '<span class="row-main"><span class="row-name" dir="auto">' + esc(String(t.title || t.text || t.id || 'task')) + '</span></span></div>';
+            '<span class="row-main"><span class="row-name">' + esc(String(t.title || t.text || t.id || 'task')) + '</span></span></div>';
         }).join('');
         return '<div class="proj"><div class="row" dir="auto"><span class="row-main">' +
-            '<span class="row-name" dir="auto">' + esc(pr.name || pr.id) + '</span>' +
+            '<span class="row-name">' + esc(pr.name || pr.id) + '</span>' +
             '<span class="row-meta">' + (pr.owner && String(pr.owner).toLowerCase() !== 'any' ? '@' + esc(pr.owner) + ' \u00b7 ' : '') + dn + '/' + ts.length + ' tasks' +
               (pr.goal ? ' \u00b7 <span dir="auto">' + esc(String(pr.goal)) + '</span>' : '') + '</span></span></div>' +
           (taskRows || '<p class="note">No tasks on this project yet.</p>') + '</div>';
@@ -1583,7 +1583,7 @@
     if (!box) return;
     box.innerHTML = hits.length ? hits.map(function (m) {
       return '<button class="row" type="button" dir="auto" data-jump="' + m.id + '">' +
-        '<span class="row-name" dir="auto">' + esc(String(m.text || '').slice(0, 140)) + '</span>' +
+        '<span class="row-name">' + esc(String(m.text || '').slice(0, 140)) + '</span>' +
         '<span class="row-meta">' + esc(m.from) + ' · ' + esc(when(m.ts)) + ' · message ' + m.id + '</span>' +
       '</button>';
     }).join('') + (whole ? '' : '<p class="note">Searching the whole room…</p>') : (whole ? '<p class="note">Nothing in the room says that.</p>' : '<p class="note">Searching the whole room…</p>');
