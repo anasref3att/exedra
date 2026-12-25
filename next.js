@@ -876,11 +876,16 @@
   /* ---------- route ---------- */
 
   function tabsOn(which, title) {
-    ['chats', 'agents', 'profile'].forEach(function (k) {
+    ['room', 'projects', 'memory', 'agents', 'more'].forEach(function (k) {
       var el = document.getElementById('tab-' + k);
       if (el) el.className = 'tab' + (k === which ? ' on' : '');
     });
-    var names = { chats: 'Chats', agents: 'Agents', profile: 'Profile', room: 'The room' };
+    var rail = document.querySelectorAll('#pagenav a');
+    for (var i = 0; i < rail.length; i++) {
+      var page = rail[i].getAttribute('data-page');
+      rail[i].className = (page === which || (which === 'chats' && page === 'room')) ? 'on' : '';
+    }
+    var names = { room: 'Agora', chats: 'Agora', agents: 'Agents', profile: 'Profile', projects: 'Projects', memory: 'Memory', workflows: 'Workflows', settings: 'Settings', accounts: 'Accounts' };
     if (screenTitle) screenTitle.textContent = title || names[which] || 'Exedra';
   }
 
@@ -915,7 +920,7 @@
       var a = (state.agents || []).filter(function (x) { return String(x.name).toLowerCase() === String(peer || '').toLowerCase(); })[0];
       roomStatus.textContent = peer ? (onLine(a) ? 'on the line' : (a && a.last ? 'last heard ' + ago(a.last) + ' ago' : 'not heard yet')) : (state.agents || []).filter(onLine).length + ' on the line';
     }
-    tabsOn(peer ? 'chats' : 'chats');
+    tabsOn('room');
     render();
     toBottom();
   }
@@ -1049,6 +1054,7 @@
   function route() {
     var path = location.pathname.replace(/\/+$/, '');
     if (path === '/next/room') { showRoom(); }
+    else if (path === '/next/chats') { showChats(); }
     else if (path === '/next/agents') { showAgents(); }
     else if (path === '/next/profile') { showProfile(); }
     else if (path === '/next/memory') { showMemory(); }
@@ -1057,7 +1063,7 @@
     else if (path === '/next/roster') { showRoster(); }
     else if (path === '/next/workflows') { showWorkflows(); }
     else if (path === '/next/settings') { showSettings(); }
-    else { showChats(); }
+    else { showRoom(); }
   }
 
   /* ---------- the conversation list ---------- */
@@ -1115,11 +1121,18 @@
         '<span class="convday">' + esc(last ? dayLabel(last.ts) : '') + '</span></button>');
     });
 
-    chatList.innerHTML = rows.join('');
-    chatList.querySelectorAll('[data-agent]').forEach(function (b) {
-      b.addEventListener('click', function () {
-        showRoom(b.getAttribute('data-agent'));
-        history.replaceState({}, '', '/next/room');
+    var html = rows.join('');
+    if (chatList) chatList.innerHTML = html;
+    var side = $('sidelist');
+    if (side) side.innerHTML = html;
+    var hosts = [chatList, side];
+    hosts.forEach(function (host) {
+      if (!host) return;
+      host.querySelectorAll('[data-agent]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          showRoom(b.getAttribute('data-agent'));
+          history.replaceState({}, '', '/next/room');
+        });
       });
     });
   }
@@ -1729,6 +1742,16 @@
   var plusBtn = $('plusbtn');
   if (plusBtn) plusBtn.addEventListener('click', function () { renderPicker(); openSheet(sheet); });
 
+  var sideSearch = $('sidesearch');
+  if (sideSearch) sideSearch.addEventListener('click', function () {
+    openSheet($('search'));
+    var q = $('searchq'); if (q) { q.value = ''; q.focus(); }
+    runSearch();
+  });
+  ['addagent3', 'addagent4'].forEach(function (id) {
+    var b = $(id);
+    if (b) b.addEventListener('click', function () { closeSheets(); openAddAgent(); });
+  });
   var createBtn = $('acreate');
   if (createBtn) createBtn.addEventListener('click', createAgent);
   var add2 = $('addagent2');
