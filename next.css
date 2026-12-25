@@ -356,3 +356,13 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 #searchresults .row { display: block; }
 #searchresults .row-name { display: block; font-size: 13.5px; color: var(--ink); }
 #searchresults .row-meta { display: block; margin-top: 2px; font: 11px/16px var(--mono); color: var(--faint); }
+
+#agora .legend { display: flex; flex-direction: column; gap: 4px; padding: 0 2px 10px; font-size: 12px; line-height: 17px; color: var(--faint); }
+#agora .legend .dotmark { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); margin-right: 6px; vertical-align: middle; }
+#agora .presence-list { border-top: 1px solid var(--line); }
+#agora .presence-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 10px 2px; border-top: 1px solid var(--line); }
+#agora .presence-row:first-child { border-top: 0; }
+#agora .presence-row .who { font-size: 14px; color: var(--ink); }
+#agora .presence-row .when { font: 11px/16px var(--mono); color: var(--faint); font-variant-numeric: tabular-nums; }
+#agora .presence-empty { padding: 12px 2px; font-size: 13px; color: var(--faint); }
+#agora .radar { width: 190px; height: 190px; }
