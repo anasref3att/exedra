@@ -385,6 +385,7 @@ func (r *Room) serve(addr string) error {
 	mux.HandleFunc("/api/admin/backup", r.handleBackup)
 	mux.HandleFunc("/keys", r.handleKeys)
 	mux.HandleFunc("/next", r.handleNext)
+	mux.HandleFunc("/next.html", r.handleNext)
 	mux.HandleFunc("/next/", r.handleNext)
 	mux.HandleFunc("/next.css", r.handleNext)
 	mux.HandleFunc("/next.js", r.handleNext)
