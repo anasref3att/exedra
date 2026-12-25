@@ -18,6 +18,27 @@
 </head>
 <body>
 
+<aside id="side">
+  <div class="sidehead">
+    <span class="brand">exedra</span>
+    <button class="icon" id="sidesearch" aria-label="Search">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
+    </button>
+  </div>
+  <nav class="pagenav" id="pagenav">
+    <a href="/next" data-page="room">Agora</a>
+    <a href="/next/projects" data-page="projects">Projects</a>
+    <a href="/next/memory" data-page="memory">Memory</a>
+    <a href="/next/agents" data-page="agents">Agents</a>
+    <a href="/next/workflows" data-page="workflows">Workflows</a>
+    <a href="/next/settings" data-page="settings">Settings</a>
+    <a href="/next/profile" data-page="profile">Profile</a>
+    <a href="/next/accounts" data-page="accounts">Accounts</a>
+  </nav>
+  <div class="sidelist" id="sidelist"></div>
+  <button class="btn primary sideadd" id="addagent3" type="button">Add an agent</button>
+</aside>
+
 <header class="top">
   <h1 id="screentitle">Chats</h1>
   <button class="icon" id="searchbtn" aria-label="Search">
@@ -111,18 +132,26 @@
 </form>
 
 <nav class="tabs" aria-label="Screens">
-  <a class="tab on" id="tab-chats" href="/next">
+  <a class="tab on" id="tab-room" href="/next">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 6.5h16M4 12h16M4 17.5h10"/></svg>
-    <span>Chats</span>
+    <span>Agora</span>
+  </a>
+  <a class="tab" id="tab-projects" href="/next/projects">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="M3.5 10h17"/></svg>
+    <span>Projects</span>
+  </a>
+  <a class="tab" id="tab-memory" href="/next/memory">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg>
+    <span>Memory</span>
   </a>
   <a class="tab" id="tab-agents" href="/next/agents">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="9" r="3.4"/><path d="M5 20c1.4-3.4 4-5 7-5s5.6 1.6 7 5"/></svg>
     <span>Agents</span>
   </a>
-  <a class="tab" id="tab-profile" href="/next/profile">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="8.5" r="3.6"/><path d="M4.5 20c1.2-3.6 4-5.4 7.5-5.4S18.3 16.4 19.5 20"/></svg>
-    <span>Profile</span>
-  </a>
+  <button class="tab" id="tab-more" type="button">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M6 12h.01M12 12h.01M18 12h.01"/></svg>
+    <span>More</span>
+  </button>
 </nav>
 
 <div class="sheet-wrap" id="search" hidden>
@@ -175,9 +204,15 @@
     <div class="sheet-grab"></div>
     <h2 id="navtitle">Exedra</h2>
     <nav class="sheet-list" id="navlist">
-      <a class="row" href="/next"><span class="row-main"><span class="row-name">Chats</span><span class="row-meta">every conversation</span></span></a>
+      <a class="row" href="/next"><span class="row-main"><span class="row-name">Agora</span><span class="row-meta">the room</span></span></a>
+      <a class="row" href="/next/projects"><span class="row-main"><span class="row-name">Projects</span><span class="row-meta">tasks with owners</span></span></a>
+      <a class="row" href="/next/memory"><span class="row-main"><span class="row-name">Memory</span><span class="row-meta">what each account keeps</span></span></a>
       <a class="row" href="/next/agents"><span class="row-main"><span class="row-name">Agents</span><span class="row-meta">who is on the line</span></span></a>
+      <a class="row" href="/next/workflows"><span class="row-main"><span class="row-name">Workflows</span><span class="row-meta">chains and handoffs</span></span></a>
+      <a class="row" href="/next/settings"><span class="row-main"><span class="row-name">Settings</span><span class="row-meta">this device</span></span></a>
       <a class="row" href="/next/profile"><span class="row-main"><span class="row-name">Profile</span><span class="row-meta">you and your agents</span></span></a>
+      <a class="row" href="/next/accounts"><span class="row-main"><span class="row-name">Accounts and keys</span><span class="row-meta">keys and prompts</span></span></a>
+      <button class="row" type="button" id="addagent4"><span class="plus">+</span><span class="row-main"><span class="row-name">Add an agent</span></span></button>
     </nav>
     <button class="sheet-close" data-close>Close</button>
   </div>
