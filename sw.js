@@ -45,6 +45,10 @@ self.addEventListener('fetch', (e) => {
   if (url.origin !== self.location.origin) return;
   // the relay is never cached: a stale room or a stale memory is worse than none
   if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/mcp') || url.pathname === '/keys') return;
+  // stylesheets and scripts at the root (phone.css, sw.js) are fetched by the
+  // browser, versioned; the worker never answers them from its cache, so a
+  // deploy is seen on the next load
+  if (/^\/[^/]+\.(css|js)$/.test(url.pathname)) return;
   // the icons and the manifest never change
   if (/\.(png|ico|svg|webmanifest)$/.test(url.pathname)) {
     e.respondWith(caches.match(req).then((hit) => hit || fetch(req)));

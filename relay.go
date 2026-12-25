@@ -389,7 +389,8 @@ func (r *Room) serve(addr string) error {
 	mux.HandleFunc("/offline", r.handleOffline)
 	mux.HandleFunc("/phone.css", func(w http.ResponseWriter, req *http.Request) {
 		w.Header().Set("Content-Type", "text/css; charset=utf-8")
-		w.Header().Set("Cache-Control", "public, max-age=600")
+		// short, and the link carries the deploy stamp anyway
+		w.Header().Set("Cache-Control", "public, max-age=120, must-revalidate")
 		w.Write(phoneCSS)
 	})
 	mux.HandleFunc("/favicon.ico", r.handleIcon("favicon.ico", faviconICO, "image/x-icon"))
@@ -464,13 +465,18 @@ func (r *Room) handleApp(w http.ResponseWriter, req *http.Request) {
 	page = strings.Replace(page, `rel="apple-touch-icon" href="/logo.svg"`, `rel="apple-touch-icon" href="/apple-touch-icon.png"`, 1)
 	// viewport-fit=cover stays: the phone layer pads the notch and the home
 	// indicator itself, so the app paints edge to edge like an app
-	page = strings.Replace(page, `<link rel="stylesheet" crossorigin href="/assets/index-BlWksHcS.css">`, `<link rel="stylesheet" crossorigin href="/assets/index-BlWksHcS.css"><link rel="stylesheet" href="/phone.css">`, 1)
+	page = strings.Replace(page, `<link rel="stylesheet" crossorigin href="/assets/index-BlWksHcS.css">`, `<link rel="stylesheet" crossorigin href="/assets/index-BlWksHcS.css"><link rel="stylesheet" href="/phone.css?v=`+buildStamp+`">`, 1)
 	page = strings.Replace(page, `<meta name="theme-color" content="#08090B" />`, `<meta name="theme-color" content="#08090B" /><meta name="apple-mobile-web-app-status-bar-style" content="black"><meta name="mobile-web-app-capable" content="yes">`, 1)
 	page = strings.Replace(page, `</head>`, bootScript+homeScreenScript+"</head>", 1)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	fmt.Fprint(w, page)
 }
+
+// buildStamp is different on every start of the binary, so a stylesheet link
+// that carries it is a new URL on every deploy: no browser and no worker can
+// keep showing an old copy.
+var buildStamp = strconv.FormatInt(time.Now().Unix(), 36)
 
 // homeScreenScript puts the app on the phone's home screen as a real app: the
 // page it opened with is kept, so it still opens without a signal.
