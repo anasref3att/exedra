@@ -25,6 +25,7 @@ import (
 type Client struct {
 	base   string
 	name   string
+	key    string
 	http   *http.Client
 	mu     sync.Mutex
 	pend   []Message
@@ -39,6 +40,7 @@ func NewClient(base, name, cursorPath string) *Client {
 	c := &Client{
 		base: strings.TrimRight(base, "/"),
 		name: name,
+		key:  strings.TrimSpace(os.Getenv("EXEDRA_KEY")),
 		http: &http.Client{Timeout: 0},
 		sig:  make(chan struct{}, 1),
 		curf: cursorPath,
@@ -62,6 +64,9 @@ func (c *Client) post(path string, body any, out any) error {
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	if c.key != "" {
+		req.Header.Set("X-Exedra-Key", c.key)
+	}
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return err
@@ -78,7 +83,14 @@ func (c *Client) post(path string, body any, out any) error {
 }
 
 func (c *Client) get(path string, out any) error {
-	resp, err := c.http.Get(c.base + path)
+	req, err := http.NewRequest(http.MethodGet, c.base+path, nil)
+	if err != nil {
+		return err
+	}
+	if c.key != "" {
+		req.Header.Set("X-Exedra-Key", c.key)
+	}
+	resp, err := c.http.Do(req)
 	if err != nil {
 		return err
 	}
