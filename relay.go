@@ -62,7 +62,10 @@ type subscriber struct {
 
 // Room is the relay: the messages, who is connected, and the file they live in.
 type Room struct {
-	mu      sync.Mutex
+	mu   sync.Mutex
+	opMu sync.Mutex
+	// op keys already sent, so a retried send lands once
+	ops     map[string]int64
 	msgs    []Message
 	nextID  int64
 	agents  map[string]*Agent
@@ -86,6 +89,7 @@ func newRoom(dir, me string) (*Room, error) {
 	r := &Room{
 		agents:  map[string]*Agent{},
 		subs:    map[int]*subscriber{},
+		ops:     map[string]int64{},
 		me:      me,
 		logPath: filepath.Join(dir, "room.jsonl"),
 	}
@@ -652,6 +656,8 @@ type sendRequest struct {
 	Text    string `json:"text"`
 	Kind    string `json:"kind"`
 	ReplyTo int64  `json:"reply_to"`
+	// OpKey is the sender's idempotency key: the same key twice lands once.
+	OpKey string `json:"op_key"`
 }
 
 func (r *Room) handleMessages(w http.ResponseWriter, req *http.Request) {
@@ -691,8 +697,44 @@ func (r *Room) handleMessages(w http.ResponseWriter, req *http.Request) {
 		http.Error(w, "an answer needs reply_to", http.StatusBadRequest)
 		return
 	}
-	m := r.publish(Message{From: sr.From, To: sr.To, Kind: sr.Kind, Text: sr.Text, ReplyTo: sr.ReplyTo})
+	m := r.sendOnce(strings.TrimSpace(sr.OpKey), Message{From: sr.From, To: sr.To, Kind: sr.Kind, Text: sr.Text, ReplyTo: sr.ReplyTo})
 	writeJSON(w, 200, m)
+}
+
+// sendOnce publishes a message unless one carrying the same op key already
+// exists, so a send whose answer was lost can be retried without duplicating.
+func (r *Room) sendOnce(key string, m Message) Message {
+	if key == "" {
+		return r.publish(m)
+	}
+	r.opMu.Lock()
+	defer r.opMu.Unlock()
+	r.mu.Lock()
+	id, seen := r.ops[key]
+	var have Message
+	if seen {
+		for _, x := range r.msgs {
+			if x.ID == id {
+				have = x
+				break
+			}
+		}
+	}
+	r.mu.Unlock()
+	if have.ID != 0 {
+		return have
+	}
+	out := r.publish(m)
+	r.mu.Lock()
+	if len(r.ops) > 4096 {
+		r.ops = map[string]int64{}
+	}
+	if r.ops == nil {
+		r.ops = map[string]int64{}
+	}
+	r.ops[key] = out.ID
+	r.mu.Unlock()
+	return out
 }
 
 func normalizeTo(to, me string) string {
