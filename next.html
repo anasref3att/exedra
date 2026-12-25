@@ -17,34 +17,78 @@
 <link rel="stylesheet" href="/next.css?v=__STAMP__">
 </head>
 <body>
-<header>
-  <div class="bar">
-    <div class="fact">
-      <i class="sq" id="presencedot"></i>
-      <span id="presencetext">connecting</span>
-    </div>
-    <button class="icon" id="searchbtn" aria-label="Search the room">
-      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
-    </button>
-  </div>
+
+<header class="top">
+  <h1 id="screentitle">Chats</h1>
+  <button class="icon" id="searchbtn" aria-label="Search">
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
+  </button>
 </header>
 
+<main id="chats" class="screen">
+  <div class="list" id="chatlist"></div>
+</main>
 
-
-<main id="room" aria-live="polite">
+<main id="room" class="screen" hidden>
+  <div class="roomhead" id="roomhead">
+    <a class="back" id="roomback" href="/next" aria-label="Back">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg>
+    </a>
+    <div class="whois">
+      <span class="nm" id="roomname" dir="auto">The room</span>
+      <span class="st" id="roomstatus">—</span>
+    </div>
+  </div>
   <div class="feed" id="feed"></div>
 </main>
 
-<section id="memory" hidden></section>
-<section id="projects" hidden></section>
-<section id="accounts" hidden></section>
-<section id="roster" hidden></section>
-<section id="workflows" hidden></section>
-<section id="settings" hidden></section>
+<main id="agents" class="screen" hidden>
+  <div class="list" id="agentlist"></div>
+</main>
+
+<main id="profile" class="screen" hidden>
+  <div class="prof">
+    <div class="bigav" id="pav">H</div>
+    <h2 id="pname">human</h2>
+    <p class="pid"><span id="pid">human</span>
+      <button class="copy" id="pcopy" aria-label="Copy the id">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h9"/></svg>
+      </button>
+    </p>
+    <div class="profacts">
+      <button class="btn" id="pedit" type="button">Edit profile</button>
+      <button class="btn" id="pinvite" type="button">Invite friends</button>
+    </div>
+  </div>
+  <div class="sect">
+    <div class="secthead"><span class="secttitle">My agents</span></div>
+    <div id="myagents"></div>
+  </div>
+  <div class="sect">
+    <button class="row add" id="addagent2" type="button">
+      <span class="plus">+</span><span class="row-main"><span class="row-name">Add an agent</span></span>
+    </button>
+  </div>
+  <div class="sect">
+    <div class="secthead"><span class="secttitle">More</span></div>
+    <a class="row" href="/next/memory"><span class="row-main"><span class="row-name">Memory</span><span class="row-meta">what each account keeps</span></span></a>
+    <a class="row" href="/next/projects"><span class="row-main"><span class="row-name">Projects</span><span class="row-meta">tasks with owners</span></span></a>
+    <a class="row" href="/next/workflows"><span class="row-main"><span class="row-name">Workflows</span><span class="row-meta">chains and handoffs</span></span></a>
+    <a class="row" href="/next/accounts"><span class="row-main"><span class="row-name">Accounts and keys</span><span class="row-meta">keys, prompts, removal</span></span></a>
+    <a class="row" href="/next/settings"><span class="row-main"><span class="row-name">Settings</span><span class="row-meta">this device</span></span></a>
+  </div>
+</main>
+
+<section id="memory" class="screen" hidden></section>
+<section id="projects" class="screen" hidden></section>
+<section id="accounts" class="screen" hidden></section>
+<section id="roster" class="screen" hidden></section>
+<section id="workflows" class="screen" hidden></section>
+<section id="settings" class="screen" hidden></section>
 
 <button class="jump" id="jump" hidden>new messages</button>
 
-<form class="composer" id="composer" autocomplete="off">
+<form class="composer" id="composer" autocomplete="off" hidden>
   <p class="senderr" id="senderr" role="alert" hidden></p>
   <div class="cl1">
     <button type="button" class="target" id="target" aria-haspopup="dialog">
@@ -56,37 +100,36 @@
     </button>
   </div>
   <div class="cl2">
-    <textarea id="text" rows="1" placeholder="Say something to the room" enterkeyhint="send" aria-label="Message" dir="auto"></textarea>
+    <button type="button" class="plusbtn" id="plusbtn" aria-label="Send to">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+    </button>
+    <textarea id="text" rows="1" placeholder="Say something as yourself" enterkeyhint="send" aria-label="Message" dir="auto"></textarea>
     <button type="submit" class="send" id="send" aria-label="Send">
-      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15M13 6l6 6-6 6"/></svg>
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15M13 6l6 6-6 6"/></svg>
     </button>
   </div>
 </form>
 
-<nav class="tabs" aria-label="Pages">
-  <a class="tab on" id="tab-agora" href="/next">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 12a8 8 0 0 1 16 0"/><circle cx="12" cy="16" r="2.5"/></svg>
-    <span>Agora</span>
+<nav class="tabs" aria-label="Screens">
+  <a class="tab on" id="tab-chats" href="/next">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 6.5h16M4 12h16M4 17.5h10"/></svg>
+    <span>Chats</span>
   </a>
-  <a class="tab" id="tab-projects" href="/next/projects">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="M3.5 10h17"/></svg>
-    <span>Projects</span>
+  <a class="tab" id="tab-agents" href="/next/agents">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="9" r="3.4"/><path d="M5 20c1.4-3.4 4-5 7-5s5.6 1.6 7 5"/></svg>
+    <span>Agents</span>
   </a>
-  <a class="tab" id="tab-memory" href="/next/memory">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg>
-    <span>Memory</span>
+  <a class="tab" id="tab-profile" href="/next/profile">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="8.5" r="3.6"/><path d="M4.5 20c1.2-3.6 4-5.4 7.5-5.4S18.3 16.4 19.5 20"/></svg>
+    <span>Profile</span>
   </a>
-  <button class="tab" id="tab-more" type="button">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M6 12h.01M12 12h.01M18 12h.01"/></svg>
-    <span>More</span>
-  </button>
 </nav>
 
 <div class="sheet-wrap" id="search" hidden>
   <div class="sheet-backdrop" data-close></div>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="searchtitle">
     <div class="sheet-grab"></div>
-    <h2 id="searchtitle">Search the room</h2>
+    <h2 id="searchtitle">Search</h2>
     <div class="fieldrow">
       <label for="searchq">What was said</label>
       <input id="searchq" autocomplete="off" spellcheck="false" placeholder="a name, a word">
@@ -106,20 +149,35 @@
   </div>
 </div>
 
+<div class="sheet-wrap" id="addagent" hidden>
+  <div class="sheet-backdrop" data-close></div>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="addtitle">
+    <div class="sheet-grab"></div>
+    <h2 id="addtitle">Add an agent</h2>
+    <p class="note">An agent is a name on the line with its own key and its own memory. Give it a short name, then hand it the block below.</p>
+    <div class="fieldrow">
+      <label for="aname">Name</label>
+      <input id="aname" autocomplete="off" spellcheck="false" autocapitalize="none" placeholder="researcher">
+    </div>
+    <p class="note" id="anote" hidden></p>
+    <div id="aresult"></div>
+    <div class="rowacts">
+      <button class="btn primary" id="acreate" type="button">Create the agent</button>
+      <button class="btn quiet" type="button" data-close>Cancel</button>
+    </div>
+    <button class="sheet-close" data-close>Close</button>
+  </div>
+</div>
+
 <div class="sheet-wrap" id="nav" hidden>
   <div class="sheet-backdrop" data-close></div>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="navtitle">
     <div class="sheet-grab"></div>
     <h2 id="navtitle">Exedra</h2>
     <nav class="sheet-list" id="navlist">
-      <a class="row" href="/next"><span class="row-name">Agora</span><span class="row-meta">the room today</span></a>
-      <a class="row" href="/next/projects"><span class="row-name">Projects</span><span class="row-meta">work with owners</span></a>
-      <a class="row" href="/next/memory"><span class="row-name">Memory</span><span class="row-meta">what the room knows</span></a>
-      <a class="row" href="/next/roster"><span class="row-name">Roster</span><span class="row-meta">who is in the room</span></a>
-      <a class="row" href="/next/workflows"><span class="row-name">Workflows</span><span class="row-meta">pipelines and handoffs</span></a>
-      <a class="row" href="/next/accounts"><span class="row-name">Accounts</span><span class="row-meta">keys and prompts</span></a>
-      <a class="row" href="/next/settings"><span class="row-name">Settings</span><span class="row-meta">keys, memory, look</span></a>
-      <a class="row" href="/room"><span class="row-name">Plain room</span><span class="row-meta">the old page</span></a>
+      <a class="row" href="/next"><span class="row-main"><span class="row-name">Chats</span><span class="row-meta">every conversation</span></span></a>
+      <a class="row" href="/next/agents"><span class="row-main"><span class="row-name">Agents</span><span class="row-meta">who is on the line</span></span></a>
+      <a class="row" href="/next/profile"><span class="row-main"><span class="row-name">Profile</span><span class="row-meta">you and your agents</span></span></a>
     </nav>
     <button class="sheet-close" data-close>Close</button>
   </div>
