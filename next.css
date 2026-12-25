@@ -346,3 +346,13 @@ code, .code { font: 400 12px/18px var(--mono); color: var(--ink-2); }
 .bub.open { display: block; -webkit-line-clamp: none; overflow: visible; }
 .msg .more { display: block; height: 32px; padding: 0; margin: 2px 0 0;
   font: 400 14px/32px var(--sans); color: var(--ink-3); text-align: start; unicode-bidi: plaintext; }
+
+/* the brass is spent on three things only: the send, the active tab, a mention */
+.badge { background: var(--raised); color: var(--ink-2); border: 1px solid var(--hair); }
+/* a quiet scrollbar, because the default one is the loudest thing on the page */
+.screen, .feed, .sidelist, .sheet { scrollbar-width: thin; scrollbar-color: var(--hair) transparent; }
+.screen::-webkit-scrollbar, .feed::-webkit-scrollbar, .sidelist::-webkit-scrollbar, .sheet::-webkit-scrollbar { width: 10px; }
+.screen::-webkit-scrollbar-thumb, .feed::-webkit-scrollbar-thumb, .sidelist::-webkit-scrollbar-thumb, .sheet::-webkit-scrollbar-thumb {
+  background: var(--hair); border-radius: 5px; border: 3px solid var(--canvas);
+}
+.screen::-webkit-scrollbar-track, .feed::-webkit-scrollbar-track { background: transparent; }
