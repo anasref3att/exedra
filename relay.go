@@ -609,8 +609,11 @@ func (r *Room) handleLogo(w http.ResponseWriter, req *http.Request) {
 type stateReply struct {
 	Me       string    `json:"me"`
 	Messages []Message `json:"messages"`
-	Agents   []Agent   `json:"agents"`
-	Next     int64     `json:"next"`
+	// Count is every message the room holds right now, not the length of the
+	// page the reader asked for. The page shows it; it must not guess it.
+	Count  int     `json:"count"`
+	Agents []Agent `json:"agents"`
+	Next   int64   `json:"next"`
 }
 
 func (r *Room) handleState(w http.ResponseWriter, req *http.Request) {
@@ -624,7 +627,7 @@ func (r *Room) handleState(w http.ResponseWriter, req *http.Request) {
 	if len(msgs) > 0 {
 		next = msgs[len(msgs)-1].ID
 	}
-	writeJSON(w, 200, stateReply{Me: r.me, Messages: msgs, Agents: r.agentList(), Next: next})
+	writeJSON(w, 200, stateReply{Me: r.me, Messages: msgs, Count: r.messageCount(), Agents: r.agentList(), Next: next})
 }
 
 func (r *Room) handleAgents(w http.ResponseWriter, req *http.Request) {
