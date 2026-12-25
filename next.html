@@ -198,6 +198,24 @@
   </div>
 </div>
 
+<div class="sheet-wrap" id="editsheet" hidden>
+  <div class="sheet-backdrop" data-close></div>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="edittitle">
+    <div class="sheet-grab"></div>
+    <h2 id="edittitle">Edit profile</h2>
+    <p class="note">The name this device shows for you. The relay keeps calling you by your account name.</p>
+    <div class="fieldrow">
+      <label for="edname">Display name</label>
+      <input id="edname" autocomplete="off" spellcheck="false" placeholder="your name">
+    </div>
+    <div class="rowacts">
+      <button class="btn primary" id="edsave" type="button">Save</button>
+      <button class="btn quiet" type="button" data-close>Cancel</button>
+    </div>
+    <button class="sheet-close" data-close>Close</button>
+  </div>
+</div>
+
 <div class="sheet-wrap" id="nav" hidden>
   <div class="sheet-backdrop" data-close></div>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="navtitle">
