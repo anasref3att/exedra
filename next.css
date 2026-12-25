@@ -38,7 +38,7 @@ body {
 }
 button { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
 a { color: inherit; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 8px; }
 
 /* the header */
 header {
@@ -58,7 +58,7 @@ header {
   max-width: 42vw; overflow: hidden; white-space: nowrap;
 }
 .dot { width: 6px; height: 6px; border-radius: 50%; background: #4a4b52; flex: none; }
-.dot.on { background: var(--accent); }
+.dot.on { background: var(--ok); }
 
 /* one scrolling surface per screen */
 main, #memory, #projects, #more { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; padding: 0 0 12px; scrollbar-width: thin; scrollbar-color: #23242a transparent; }
@@ -69,7 +69,6 @@ main::-webkit-scrollbar-thumb, #memory::-webkit-scrollbar-thumb, #projects::-web
 /* cards, labels and chips: the app's own shapes */
 .card {
   background-color: var(--panel);
-  background-image: linear-gradient(180deg, #121318 0%, var(--panel) 62%);
   border: 1px solid var(--line); border-radius: var(--radius); padding: 20px;
   margin: 16px 16px 0;
 }
@@ -207,7 +206,7 @@ main::-webkit-scrollbar-thumb, #memory::-webkit-scrollbar-thumb, #projects::-web
   min-height: 44px; color: var(--faint); font-size: 10px; letter-spacing: 0.02em;
 }
 .tab svg { width: 18px; height: 18px; }
-.tab.on { color: var(--ink); }
+.tab.on { color: var(--accent); }
 
 /* sheets */
 .sheet-wrap { position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-end; }
@@ -301,7 +300,7 @@ main::-webkit-scrollbar-thumb, #memory::-webkit-scrollbar-thumb, #projects::-web
 .item .sub { margin-top: 4px; font: 10.5px/1.45 var(--mono); letter-spacing: 0.04em; color: var(--faint); }
 .item .key { margin-top: 8px; font-family: var(--mono); font-size: 11.5px; line-height: 1.5; color: var(--dim); overflow-wrap: anywhere; }
 .tag { font: 10px/1 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; padding: 4px 7px; border-radius: 6px; border: 1px solid var(--line-strong); color: var(--faint); }
-.tag.admin { color: var(--accent); border-color: rgba(237, 237, 240, 0.45); }
+.tag.admin { color: var(--ink); border-color: var(--line-strong); }
 .tag.on { color: var(--ink); border-color: rgba(237, 237, 240, 0.35); }
 .rowacts { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
 .rowacts .btn { min-height: 36px; padding: 0 12px; font-size: 12.5px; }
@@ -336,15 +335,8 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 #agora .logline .who { color: var(--ink); flex: 0 0 auto; }
 #agora .logline .say { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #agora .logline .say bdi { unicode-bidi: isolate; }
-#agora .radarcard { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); padding: 16px 18px 8px; }
+#agora .statuscard { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); padding: 16px 18px 8px; }
 #agora .active { font: 500 11px/16px var(--sans); letter-spacing: 0.06em; text-transform: uppercase; color: var(--faint); font-variant-numeric: tabular-nums; }
-#agora .radar { margin: 12px auto 8px; width: 210px; height: 210px; }
-#agora .radar svg { width: 100%; height: 100%; display: block; }
-#agora .radar .ring { fill: none; stroke: var(--line); stroke-width: 1; }
-#agora .radar .spoke { stroke: var(--line); stroke-width: 1; }
-#agora .radar .blip { fill: var(--accent); }
-#agora .radar .blip.recent { fill: var(--ok); }
-#agora .radar text { fill: var(--faint); font: 10px var(--sans); }
 #agora .emptylog { padding-top: 10px; font-size: 13px; color: var(--faint); }
 
 /* the top bar's right cluster */
@@ -357,15 +349,12 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 #searchresults .row-name { display: block; font-size: 13.5px; color: var(--ink); }
 #searchresults .row-meta { display: block; margin-top: 2px; font: 11px/16px var(--mono); color: var(--faint); }
 
-#agora .legend { display: flex; flex-direction: column; gap: 4px; padding: 0 2px 10px; font-size: 12px; line-height: 17px; color: var(--faint); }
-#agora .legend .dotmark { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); margin-right: 6px; vertical-align: middle; }
 #agora .presence-list { border-top: 1px solid var(--line); }
 #agora .presence-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 10px 2px; border-top: 1px solid var(--line); }
 #agora .presence-row:first-child { border-top: 0; }
 #agora .presence-row .who { font-size: 14px; color: var(--ink); }
 #agora .presence-row .when { font: 11px/16px var(--mono); color: var(--faint); font-variant-numeric: tabular-nums; }
 #agora .presence-empty { padding: 12px 2px; font-size: 13px; color: var(--faint); }
-#agora .radar { width: 190px; height: 190px; }
 
 /* workflows: a step is a real thing you add, and Run only exists when there is something to send */
 #workflows .stepform { margin-top: 12px; }
