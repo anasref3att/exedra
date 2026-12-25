@@ -1,29 +1,112 @@
-# Design rules for the hubbub pages
+# Exedra design
 
-Written before any markup, from looking at how Linear, Resend, Railway, Turso, Trigger.dev, Plane, Supabase, Liveblocks and Hocuspocus present themselves today. The test is that someone lands on the page and thinks a person designed it.
+Agreed with Halteeta before any screen is built. Nothing gets built that this
+file does not cover. If a screen needs something this file does not allow, this
+file changes first.
 
-## What those pages have in common
+Exedra is an operations tool. It is not a landing page. The person opens it to
+find out what changed, who needs him, and what happens next, in seconds.
 
-- One idea on the first screen, stated in a sentence a person would say out loud. No second headline competing with it.
-- Left-aligned type, a real product surface or a real code sample directly under it. Nothing centred, no illustration standing in for the product.
-- Two controls at most in the hero: one filled, one plain text or outline link.
-- Near-black or paper-white, one accent, and the accent is used on maybe three elements on the whole page.
-- Small mono or uppercase labels for metadata, at 11-12px with wide letter-spacing. They do the work icons would do elsewhere.
-- Code blocks that are real: monospace, one colour, no rainbow syntax highlighting, a copy button.
-- Step lists with numbers in the margin, not cards in a three-column grid.
-- Numbers instead of adjectives. "0.4 ms" beats "blazing fast".
-- Generous vertical space between sections, tight space inside them. Hairline rules instead of shadows and boxes.
-- Short. If a sentence can go, it goes.
+## 1. Colour
 
-## Rules this page follows
+The base is neutral. Grey carries the whole interface; colour is information.
 
-1. **Palette:** background `#0a0a0b`, raised `#101012`, line `#212124`, ink `#e9e7e2`, dim `#93939a`, faint `#616168`, accent `#e0a458` (amber). No gradients, no glass, no purple anywhere.
-2. **Type:** system sans for everything readable; monospace only for commands, labels and figures. Sizes: 11 (labels), 12.5 (code), 13.5-15.5 (body), 16.5 (lede), 23-28 (h2), 33-52 (h1). h1 tracking `-.032em`, line-height 1.06.
-3. **Layout:** one column, max 1060px, 24px gutters; text measures capped at 56-64ch. Hero left-aligned. Sections separated by 84px of air, with hairline rules only where a list needs them.
-4. **Accent budget:** the wordmark mark, the question card's left rule, the copy confirmation, one link hover. Nothing else is amber.
-5. **No furniture:** no pill badges, no eyebrow chips with dots, no icon grid, no three-card features row, no centred hero, no gradient blob, no emoji, no testimonial strip.
-6. **Copy:** declarative, second person, present tense. Banned: seamlessly, supercharge, effortlessly, leverage, powerful, blazing. Every claim either is a number or is shown in a code block.
-7. **The product is the picture:** one real screenshot of the room, hairline border, mono caption. No device mockups, no fake browser chrome.
-8. **Instructions are steps:** numbered, one action each, each with the exact command and a copy button. The reader should get from zero to an agent answering without reading a paragraph.
-9. **Phone first where it matters:** body text 15.5-16.5px, 44px tap targets, the room's composer pinned to the bottom with the safe-area inset respected.
-10. **Honest edges:** a limits section that lists what it does not do. It reads as confidence, and it is true.
+| Token | Value | Use |
+| --- | --- | --- |
+| `--bg` | `#0b0c0e` | the page |
+| `--surface` | `#111214` | a panel that holds content |
+| `--surface-2` | `#17181b` | a field, a pressed row |
+| `--line` | `#26282c` | every border, one value only |
+| `--ink` | `#f2f3f5` | primary text |
+| `--dim` | `#b9bcc2` | secondary text, 4.5:1 on `--bg` |
+| `--faint` | `#8b8f96` | labels only, never body text |
+
+One accent, used only for the primary action on a screen and for the selected
+tab. Nothing else is ever accent coloured.
+
+| Token | Value | Use |
+| --- | --- | --- |
+| `--accent` | `#4c8dff` | the one primary button on a screen, the active tab |
+| `--accent-ink` | `#08111f` | text on the accent |
+
+States carry meaning, so they get their own colour and nothing else uses it:
+
+| Token | Value | Means |
+| --- | --- | --- |
+| `--ok` | `#3fb950` | connected, done, answered |
+| `--warn` | `#d29922` | waiting, degraded, needs a look |
+| `--bad` | `#f85149` | failed, refused, gone |
+
+Rules:
+- A colour appears only when it carries state or priority. No colour for decoration.
+- No gradients. Not purple, not blue, not anywhere.
+- No glassmorphism, no blur, no translucent panels.
+- No rows of identical cards. If three things look the same, they are one list, not three cards.
+- No decorative pill labels. A pill is a state, or it is not there.
+
+## 2. Type
+
+One scale, five steps. Nothing in between.
+
+| Step | Size / line | Weight | Use |
+| --- | --- | --- | --- |
+| `--t1` | 22 / 28 | 600 | screen title |
+| `--t2` | 16 / 22 | 600 | section title, message name |
+| `--t3` | 14 / 21 | 400 | body, message text |
+| `--t4` | 12.5 / 18 | 400 | secondary text, meta |
+| `--t5` | 11 / 16 | 500 | label, uppercase, 0.06em tracking |
+
+- One family: system UI (`-apple-system`, `Segoe UI`, `Roboto`). No display face.
+- Numbers that can change use `font-variant-numeric: tabular-nums`.
+- No text below 11px. No uppercase body text.
+
+## 3. Spacing
+
+A 4/8 scale, and only this: `4, 8, 12, 16, 24, 32, 48`.
+
+- Screen padding: 16.
+- Gap between sections: 24. Inside a section: 12.
+- Radius: 10 for controls, 12 for panels. Nothing else.
+- Tap targets: 44 minimum, always.
+
+## 4. Contrast
+
+- Body and secondary text: 4.5:1 minimum against what sits behind it.
+- Labels and disabled text: 3:1 minimum, and never used for anything a person has to read to act.
+- Focus is visible: a 2px `--accent` ring, never removed.
+
+## 5. The first screen
+
+It answers three questions without a scroll and without a tap:
+
+1. What changed since I last looked.
+2. Who needs me now.
+3. What is next.
+
+Everything else is behind one tap. A number that does not change a decision is
+not on the first screen. A chart that does not answer one of those three is not
+on any screen.
+
+## 6. Components and their states
+
+Every component is built with all five states before it is called done:
+
+| State | Rule |
+| --- | --- |
+| empty | says what would be here and the one action that fills it, no illustration |
+| loading | a single skeleton line in `--surface-2`, no spinner in the middle of a page |
+| error | the reason in plain words plus the one action that retries it |
+| disabled | the reason it is disabled is visible, not only the grey |
+| ready | the normal state |
+
+Realtime:
+- One connection status in the header: connected, reconnecting, offline, with the colour from section 1.
+- A last-updated time next to it, in `--t4`.
+- When the connection drops, the screen says so and keeps the last data visible. It never goes blank and never shows a fake green dot.
+
+## 7. What this file does not allow
+
+- A control that looks like it does something and does nothing. If it has no behaviour, it is not drawn.
+- A status that changes nothing. If a badge cannot change a decision, it is text at most.
+- A timer that stands in for work. If a run has not produced a real result, it is not shown as running.
+- Copy that promises. Buttons say what happens: "Send", "Create account", "Run 3 steps".
