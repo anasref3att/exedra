@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -59,6 +60,7 @@ type Room struct {
 	logf    *os.File
 	logPath string
 	memory  *Memory
+	app     *AppStore
 }
 
 func newRoom(dir, me string) (*Room, error) {
@@ -99,6 +101,11 @@ func newRoom(dir, me string) (*Room, error) {
 		return nil, err
 	}
 	r.memory = mem
+	store, err := newAppStore(dir)
+	if err != nil {
+		return nil, err
+	}
+	r.app = store
 	return r, nil
 }
 
@@ -256,6 +263,9 @@ func (r *Room) serve(addr string) error {
 	mux.HandleFunc("/api/agents", r.handleAgents)
 	mux.HandleFunc("/api/memory/records", r.memory.handleRecords)
 	mux.HandleFunc("/api/memory/records/", r.memory.handleRecord)
+	mux.HandleFunc("/api/app", r.app.handleApp)
+	mux.HandleFunc("/api/app/", r.app.handleCollection)
+	mux.HandleFunc("/api/inbox/", r.handleInbox)
 	srv := &http.Server{
 		Addr:              addr,
 		Handler:           mux,
@@ -310,6 +320,39 @@ func (r *Room) handleApp(w http.ResponseWriter, req *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Write(b)
+}
+
+// handleInbox is one agent's side of the room: the messages addressed to it or
+// to everyone, after its cursor, in the same shape the page reads.
+func (r *Room) handleInbox(w http.ResponseWriter, req *http.Request) {
+	name := strings.TrimPrefix(req.URL.Path, "/api/inbox/")
+	if un, err := url.PathUnescape(name); err == nil {
+		name = un
+	}
+	name = strings.TrimSpace(name)
+	if name == "" {
+		http.Error(w, "name is required", http.StatusBadRequest)
+		return
+	}
+	after, _ := strconv.ParseInt(req.URL.Query().Get("after"), 10, 64)
+	limit, _ := strconv.Atoi(req.URL.Query().Get("limit"))
+	if limit <= 0 || limit > 2000 {
+		limit = 200
+	}
+	out := make([]Message, 0, limit)
+	for _, m := range r.messages(after, 0) {
+		if strings.EqualFold(m.To, name) || m.To == "all" {
+			out = append(out, m)
+		}
+	}
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	next := after
+	if len(out) > 0 {
+		next = out[len(out)-1].ID
+	}
+	writeJSON(w, 200, map[string]any{"name": name, "messages": out, "next": next})
 }
 
 func (r *Room) handleLogo(w http.ResponseWriter, req *http.Request) {
