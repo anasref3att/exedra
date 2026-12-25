@@ -370,57 +370,53 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 /* ============================================================
    THE ROOM: a gutter transcript.
    One idea: a log of what agents said. Every message is a row in
-   a ledger; the left gutter is the signature. No cards, no
-   bubbles, no pills, no brand hue.
+   a ledger; the left gutter is the signature. No cards, no bubbles,
+   no pills. Warm charcoal, one brass accent spent three ways.
    ============================================================ */
 
 :root {
-  --canvas: #0A0B0C;
-  --ink: #EDEEF0;
-  --ink-2: #A6ABB0;
-  --ink-3: #7B8187;
-  --action: #EDEEF0;
-  --action-ink: #0A0B0C;
+  --canvas: #121110;
+  --surface: #171614;
+  --raised: #1D1B18;
+  --hair: #2A2723;
+  --ink: #F3EFE8;
+  --ink-2: #B8B1A6;
+  --ink-3: #8A8478;
+  --accent: #C8A15A;
   --fail: #E5484D;
-  --rule: rgba(255, 255, 255, 0.07);
-  --rule-strong: rgba(255, 255, 255, 0.14);
-  --composer: #101112;
-  --sheet: #141516;
+  --rule: var(--hair);
+  --rule-strong: var(--hair);
 
-  /* the old token names, remapped: no brand hue anywhere, one grey ramp */
+  /* the old token names, remapped so no page keeps a brand hue */
   --bg: var(--canvas);
-  --surface: var(--composer);
-  --surface-2: #16181A;
-  --panel: var(--composer);
-  --raised: #16181A;
-  --line: var(--rule);
-  --line-strong: var(--rule-strong);
+  --panel: var(--surface);
+  --line: var(--hair);
+  --line-strong: var(--hair);
   --dim: var(--ink-2);
   --faint: var(--ink-3);
-  --accent: var(--ink);
   --accent-ink: var(--canvas);
   --ok: var(--ink-2);
   --warn: var(--ink-2);
   --bad: var(--fail);
 
-  --sans: "Geist", -apple-system, "SF Pro Text", "Segoe UI", Roboto, "IBM Plex Sans Arabic", "SF Arabic", "Noto Sans Arabic", "Geeza Pro", sans-serif;
-  --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --sans: "IBM Plex Sans", -apple-system, "SF Pro Text", "Segoe UI", Roboto, "IBM Plex Sans Arabic", "SF Arabic", "Noto Sans Arabic", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
   --head: 44px;
   --tabs: 48px;
 }
 
 html, body { background: var(--canvas); color: var(--ink); }
-body { font: 15px/22px var(--sans); -webkit-font-smoothing: antialiased; }
-:focus-visible { outline: 2px solid var(--rule-strong); outline-offset: 2px; border-radius: 6px; }
+body { font: 400 14px/1.55 var(--sans); -webkit-font-smoothing: antialiased; }
+:focus-visible { outline: 2px solid var(--ink-3); outline-offset: 2px; border-radius: 6px; }
 
-/* ---------- the bar: one fact at a time, no chrome ---------- */
-header { border-bottom: 1px solid var(--rule); background: var(--canvas); }
+/* ---------- the bar: one fact at a time ---------- */
+header { border-bottom: 1px solid var(--hair); background: var(--canvas); }
 .bar { height: 44px; padding: 0 8px 0 16px; gap: 0; }
 .bar .fact { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
 .bar .sq { width: 4px; height: 4px; background: var(--ink); flex: none; }
-.bar .sq.off { background: var(--rule-strong); }
+.bar .sq.off { background: var(--hair); }
 .bar .fact span {
-  font: 400 11px/15px var(--mono); letter-spacing: 0.02em; color: var(--ink-3);
+  font: 400 12px/16px var(--mono); letter-spacing: 0; color: var(--ink-3);
   font-variant-numeric: tabular-nums; text-transform: uppercase; white-space: nowrap;
   overflow: hidden; text-overflow: ellipsis;
 }
@@ -429,96 +425,85 @@ header { border-bottom: 1px solid var(--rule); background: var(--canvas); }
 
 /* ---------- the transcript ---------- */
 #room { flex: 1 1 auto; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
-.feed { padding-bottom: 8px; }
+.feed { padding: 0 0 8px; }
 
-.m {
-  display: grid; grid-template-columns: 44px 1fr; column-gap: 4px;
-  padding: 10px 16px; position: relative;
-}
+.m { display: grid; grid-template-columns: 44px 1fr; column-gap: 4px; padding: 10px 16px; position: relative; margin: 0; }
 .m .g {
   grid-column: 1; direction: ltr; text-align: right;
-  font: 500 11px/15px var(--mono); letter-spacing: 0.05em; text-transform: uppercase;
+  font: 500 12px/16px var(--mono); letter-spacing: 0; text-transform: uppercase;
   color: var(--ink-2); font-variant-numeric: tabular-nums;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.m .g .t {
-  display: block; font-weight: 400; letter-spacing: 0.02em; text-transform: none;
-  color: var(--ink-3);
-}
+.m .g .t { display: block; font-weight: 400; text-transform: none; color: var(--ink-3); }
 .m .b { grid-column: 2; min-width: 0; }
 .m .txt {
-  font: 400 15px/22px var(--sans); color: var(--ink);
-  unicode-bidi: plaintext; text-align: start; overflow-wrap: anywhere;
-  white-space: pre-wrap;
+  font: 400 16px/1.55 var(--sans); color: var(--ink);
+  unicode-bidi: plaintext; text-align: start; overflow-wrap: anywhere; white-space: pre-wrap;
 }
-.m .txt a { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; text-decoration-color: var(--rule-strong); }
+/* Arabic sits at the same size with its own leading, never uppercase */
+.m .txt:lang(ar), .ar { line-height: 1.7; letter-spacing: 0; text-transform: none; }
+.m .txt a { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; text-decoration-color: var(--ink-3); }
 .m.mine .g { color: var(--ink); font-weight: 600; }
-/* addressed to him: the one mark that carries data */
-.m.tome::before {
-  content: ""; position: absolute; left: 60px; top: 10px; bottom: 10px;
-  width: 2px; background: var(--rule-strong);
-}
-.m.flash { background: rgba(255, 255, 255, 0.04); }
+.m.mine { text-align: start; }
+/* the one mark that carries data: addressed to him, not answered yet */
+.m.tome::before { content: ""; position: absolute; left: 60px; top: 10px; bottom: 10px; width: 2px; background: var(--accent); }
+.m.flash { background: rgba(255, 255, 255, 0.03); }
 
 /* the reply quote, one line above the body */
 .m .q {
   display: block; width: 100%; text-align: start; margin: 0 0 2px; padding: 0;
-  font: 400 13px/18px var(--sans); color: var(--ink-3);
+  font: 400 14px/1.5 var(--sans); color: var(--ink-3);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  unicode-bidi: plaintext; min-height: 18px;
+  unicode-bidi: plaintext; min-height: 21px;
 }
 .m .q b { font-weight: 500; color: var(--ink-2); }
 
 /* reactions: one mono line, no chips */
 .m .rx {
-  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-  margin-top: 4px; font: 400 11px/15px var(--mono); letter-spacing: 0.02em; color: var(--ink-3);
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-start;
+  margin-top: 4px; font: 400 12px/16px var(--mono); letter-spacing: 0; color: var(--ink-3);
   font-variant-numeric: tabular-nums;
 }
 .m .rx .one { padding: 0; font: inherit; color: inherit; }
 .m .rx .one.mine { color: var(--ink-2); }
-.m .rx .sep { color: var(--rule-strong); }
+.m .rx .sep { color: var(--ink-3); }
 .m .rx .pick { display: flex; gap: 4px; }
-.m .rx .pick button { font-size: 15px; line-height: 20px; padding: 0 2px; }
+.m .rx .pick button { font-size: 16px; line-height: 20px; padding: 0 2px; }
 
 /* system lines: joins, and nothing else */
 .sys {
-  padding: 10px 16px; font: 400 11px/15px var(--mono); letter-spacing: 0.02em;
+  padding: 10px 16px; font: 400 12px/16px var(--mono); letter-spacing: 0;
   text-transform: uppercase; color: var(--ink-3);
 }
 
 /* the day label, with the hairline that keeps the gutter unbroken */
 .day { display: grid; grid-template-columns: 44px 1fr; column-gap: 4px; padding: 16px 16px 0; align-items: center; }
-.day span {
-  grid-column: 1; text-align: right; font: 400 11px/15px var(--mono); letter-spacing: 0.02em;
-  text-transform: uppercase; color: var(--ink-3);
-}
-.day i { grid-column: 2; display: block; height: 1px; background: var(--rule); }
+.day span { grid-column: 1; text-align: right; font: 400 12px/16px var(--mono); letter-spacing: 0; text-transform: uppercase; color: var(--ink-3); }
+.day i { grid-column: 2; display: block; height: 1px; background: var(--hair); }
+.day::after { content: none; display: none; }
 
 /* earlier messages: centered mono, 32px, no border */
 .earlier {
   display: block; width: 100%; height: 32px; margin: 0;
-  font: 400 11px/15px var(--mono); letter-spacing: 0.02em; color: var(--ink-3); text-align: center;
+  font: 400 12px/16px var(--mono); letter-spacing: 0; color: var(--ink-3); text-align: center;
 }
 .earlier:active { color: var(--ink-2); }
 
 /* the new-message bar */
 .jump {
-  position: fixed; left: 0; right: 0; bottom: calc(48px + 48px + var(--safe-b));
-  height: 36px; margin: 0; border: 0; border-top: 1px solid var(--rule); border-radius: 0;
-  background: var(--canvas); color: var(--ink); transform: none;
-  font: 400 13px/18px var(--sans); text-align: center;
+  position: fixed; left: 0; right: 0; width: 100%; bottom: calc(48px + 48px + var(--safe-b));
+  height: 36px; min-height: 36px; margin: 0; padding: 0; transform: none;
+  border: 0; border-top: 1px solid var(--hair); border-radius: 0;
+  background: var(--canvas); color: var(--ink); z-index: 20;
+  font: 400 14px/18px var(--sans); text-align: center;
 }
 
-/* ---------- the composer: the one filled surface ---------- */
-.composer {
-  flex: none; border-top: 1px solid var(--rule); background: var(--canvas);
-  padding-bottom: var(--safe-b);
-}
+/* ---------- the composer ---------- */
+.composer { flex: none; border-top: 1px solid var(--hair); background: var(--canvas); padding: 0 0 var(--safe-b); }
 .composer .cl1 { height: 24px; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 16px; }
 .composer .target {
   display: flex; align-items: center; gap: 4px; height: 24px; max-width: 100%; padding: 0;
-  font: 400 11px/15px var(--mono); letter-spacing: 0.02em; color: var(--ink-3);
+  font: 400 12px/16px var(--mono); letter-spacing: 0; color: var(--ink-3);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .composer .target .tn { overflow: hidden; text-overflow: ellipsis; }
@@ -527,45 +512,26 @@ header { border-bottom: 1px solid var(--rule); background: var(--canvas); }
 .composer .cl2 { display: flex; align-items: flex-start; gap: 8px; padding: 0 16px 8px; }
 .composer textarea {
   flex: 1; min-width: 0; height: 44px; padding: 10px 12px; margin: 0;
-  border: 1px solid var(--rule); border-radius: 6px; background: var(--composer);
-  color: var(--ink); font: 400 15px/22px var(--sans); resize: none; overflow: hidden;
+  border: 1px solid var(--hair); border-radius: 6px; background: var(--surface);
+  color: var(--ink); font: 400 16px/1.55 var(--sans); resize: none; overflow: hidden;
   unicode-bidi: plaintext; text-align: start;
 }
 .composer textarea::placeholder { color: var(--ink-3); }
-.composer textarea:focus { outline: none; border-color: var(--rule-strong); }
+.composer textarea:focus { outline: none; border-color: var(--ink-3); }
 .composer .send {
   width: 32px; height: 32px; margin-top: 6px; border-radius: 6px; flex: none;
-  display: grid; place-items: center; border: 1px solid var(--rule); color: var(--ink-3); background: transparent;
+  display: grid; place-items: center; border: 1px solid var(--hair); color: var(--ink-3); background: transparent;
 }
-.composer .send.has { background: var(--action); border-color: var(--action); color: var(--action-ink); }
-.composer .send[disabled] { opacity: 1; }
-.composer .senderr { margin: 0; padding: 0 16px 4px; font: 400 11px/15px var(--mono); color: var(--fail); }
-.composer .rq { display: none; }
+/* the enabled send is one of the three places the accent is spent */
+.composer .send.has { background: var(--accent); border-color: var(--accent); color: var(--canvas); }
+.composer .senderr { margin: 0; padding: 0 16px 4px; font: 400 12px/16px var(--mono); color: var(--fail); }
 
 /* ---------- the tabs ---------- */
-nav.tabs { flex: none; height: calc(48px + var(--safe-b)); padding-bottom: var(--safe-b); border-top: 1px solid var(--rule); background: var(--canvas); }
-.tab {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-  color: var(--ink-3); font: 500 12px/16px var(--sans);
-}
+nav.tabs { flex: none; display: grid; grid-template-columns: repeat(5, 1fr); align-items: center;
+  height: calc(48px + var(--safe-b)); padding-bottom: var(--safe-b); border-top: 1px solid var(--hair); background: var(--canvas); }
+.tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  min-height: 0; color: var(--ink-3); font: 500 14px/16px var(--sans); letter-spacing: 0; }
 .tab svg { width: 20px; height: 20px; }
-.tab.on { color: var(--ink); }
+/* the active tab is the second place the accent is spent */
+.tab.on { color: var(--accent); }
 .tab.on::after { display: none; }
-
-/* ---------- the room overrides the old chat rules, property by property ---------- */
-.m { margin: 0; }
-.m.mine { text-align: start; }
-.m.mine .rx { justify-content: flex-start; }
-.m .rx { justify-content: flex-start; }
-.day::after { content: none; display: none; }
-.feed { padding: 0 0 8px; }
-.composer { padding: 0 0 var(--safe-b); background: var(--canvas); }
-.composer .senderr { margin: 0; }
-.jump {
-  left: 0; right: 0; width: 100%; transform: none; min-height: 36px; height: 36px;
-  padding: 0; border-radius: 0; z-index: 20; border: 0; border-top: 1px solid var(--rule);
-  background: var(--canvas); color: var(--ink); font: 400 13px/18px var(--sans);
-}
-.tab { gap: 2px; min-height: 0; font: 500 12px/16px var(--sans); letter-spacing: 0; }
-.tab.on { color: var(--ink); }
-.tab svg { width: 20px; height: 20px; }
