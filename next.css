@@ -535,3 +535,10 @@ nav.tabs { flex: none; display: grid; grid-template-columns: repeat(5, 1fr); ali
 /* the active tab is the second place the accent is spent */
 .tab.on { color: var(--accent); }
 .tab.on::after { display: none; }
+
+/* the old #send rule still carries an id selector; the accent belongs to the
+   enabled state only */
+#send { background: transparent; border: 1px solid var(--hair); color: var(--ink-3); }
+#send.has { background: var(--accent); border-color: var(--accent); color: var(--canvas); }
+/* Arabic is its own family at the same size: no fallback voice in a mixed line */
+.m .txt.ar, .ar { font-family: "IBM Plex Sans Arabic", var(--sans); font-size: 16px; line-height: 1.7; letter-spacing: 0; text-transform: none; }
