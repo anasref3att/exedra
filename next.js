@@ -28,6 +28,14 @@
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
+  function apiJSON(path, opts) {
+    return fetch(path, opts).then(function (r) {
+      if (r.status === 401) throw new Error('That key does not open this.');
+      if (!r.ok) throw new Error('the relay answered ' + r.status);
+      return r.json();
+    });
+  }
+
   function linkify(s) {
     return esc(s).replace(/(https?:\/\/[^\s<]+)/g, function (u) {
       var trail = '';
