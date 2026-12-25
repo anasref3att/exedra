@@ -103,11 +103,18 @@ func newRoom(dir, me string) (*Room, error) {
 	if f, err := os.Open(r.logPath); err == nil {
 		sc := bufio.NewScanner(f)
 		sc.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
+		// an id is one message: a log that carries the same line twice still
+		// holds one message, and the count must say one
+		seen := map[int64]bool{}
 		for sc.Scan() {
 			var m Message
 			if err := json.Unmarshal(sc.Bytes(), &m); err != nil {
 				continue // a half-written line from a crash; skip it
 			}
+			if seen[m.ID] {
+				continue
+			}
+			seen[m.ID] = true
 			r.msgs = append(r.msgs, m)
 			if m.ID > r.nextID {
 				r.nextID = m.ID
