@@ -57,7 +57,17 @@
   body.nokey .locked{display:block}
   body.nokey .unlocked{display:none}
   @media (max-width:640px){
-    td.hide,th.hide{display:none}
+    thead{display:none}
+    table,tbody,tr,td{display:block;width:100%}
+    tr{border-bottom:1px solid var(--line-soft);padding:12px 0}
+    tr:last-child{border-bottom:0}
+    td{border:0;padding:2px 0}
+    td.hide{display:none}
+    .num{display:inline;margin-right:12px}
+    .acts{justify-content:flex-start;margin-top:8px}
+    .key{font-size:12.5px;line-height:1.5}
+    h1{font-size:22px}
+    .card{padding:14px}
   }
 </style>
 </head>
