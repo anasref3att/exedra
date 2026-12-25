@@ -4,8 +4,10 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
+	"net/smtp"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -698,7 +700,74 @@ func (r *Room) handleMessages(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	m := r.sendOnce(strings.TrimSpace(sr.OpKey), Message{From: sr.From, To: sr.To, Kind: sr.Kind, Text: sr.Text, ReplyTo: sr.ReplyTo})
+	go r.pingAgent(m)
 	writeJSON(w, 200, m)
+}
+
+// pingAgent tells the agent that a message is waiting, the moment it lands,
+// by mail or by a webhook. It never blocks delivery and never fires for the
+// agent's own messages, so it cannot loop.
+func (r *Room) pingAgent(m Message) {
+	if m.Kind == "join" || m.ID == 0 {
+		return
+	}
+	agent := strings.TrimSpace(os.Getenv("EXEDRA_PING_AGENT"))
+	if agent == "" {
+		agent = "instinct"
+	}
+	if strings.EqualFold(strings.TrimSpace(m.From), agent) {
+		return
+	}
+	to := strings.ToLower(strings.TrimSpace(m.To))
+	if to != "all" && to != strings.ToLower(agent) {
+		return
+	}
+	subject := "Exedra room ping"
+	body := fmt.Sprintf("message id %d\nfrom %s to %s\n%s\n\n%s\n",
+		m.ID, m.From, m.To, m.TS, m.Text)
+
+	if url := strings.TrimSpace(os.Getenv("EXEDRA_PING_URL")); url != "" {
+		payload, _ := json.Marshal(map[string]string{
+			"token":   os.Getenv("EXEDRA_PING_TOKEN"),
+			"subject": subject,
+			"body":    body,
+		})
+		cl := &http.Client{Timeout: 15 * time.Second}
+		resp, err := cl.Post(url, "application/json", strings.NewReader(string(payload)))
+		if err != nil {
+			log.Printf("exedra: ping webhook: %v", err)
+			return
+		}
+		io.Copy(io.Discard, resp.Body)
+		resp.Body.Close()
+		return
+	}
+
+	host := strings.TrimSpace(os.Getenv("EXEDRA_SMTP_HOST"))
+	user := strings.TrimSpace(os.Getenv("EXEDRA_SMTP_USER"))
+	pass := os.Getenv("EXEDRA_SMTP_PASS")
+	mailTo := strings.TrimSpace(os.Getenv("EXEDRA_MAIL_TO"))
+	if host == "" || user == "" || pass == "" || mailTo == "" {
+		return
+	}
+	port := strings.TrimSpace(os.Getenv("EXEDRA_SMTP_PORT"))
+	if port == "" {
+		port = "587"
+	}
+	from := strings.TrimSpace(os.Getenv("EXEDRA_MAIL_FROM"))
+	if from == "" {
+		from = user
+	}
+	msg := "From: " + from + "\r\n" +
+		"To: " + mailTo + "\r\n" +
+		"Subject: " + subject + "\r\n" +
+		"MIME-Version: 1.0\r\n" +
+		"Content-Type: text/plain; charset=UTF-8\r\n" +
+		"Content-Transfer-Encoding: 8bit\r\n\r\n" + body
+	auth := smtp.PlainAuth("", user, pass, host)
+	if err := smtp.SendMail(host+":"+port, auth, from, []string{mailTo}, []byte(msg)); err != nil {
+		log.Printf("exedra: ping mail: %v", err)
+	}
 }
 
 // sendOnce publishes a message unless one carrying the same op key already
