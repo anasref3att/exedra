@@ -59,6 +59,10 @@
   var more = $('more');
   var composer = $('composer');
   var memory = $('memory');
+  var accounts = $('accounts');
+  var roster = $('roster');
+  var workflows = $('workflows');
+  var settings = $('settings');
   var textEl = $('text');
   var sendBtn = $('send');
   var targetBtn = $('target');
@@ -715,19 +719,25 @@
 
   /* ---------- route ---------- */
 
-  function tabsOn(which) {
+  function tabsOn(which, title) {
     ['room', 'projects', 'memory'].forEach(function (k) {
       var el = document.getElementById('tab-' + k);
       if (el) el.className = 'tab' + (k === which ? ' on' : '');
     });
-    var title = document.getElementById('pagetitle');
-    if (title) title.textContent = which === 'room' ? 'The room' : (which === 'projects' ? 'Projects' : 'Memory');
+    var el2 = document.getElementById('pagetitle');
+    if (el2) el2.textContent = title || (which === 'room' ? 'The room' : (which === 'projects' ? 'Projects' : 'Memory'));
+  }
+
+  function hideAll() {
+    [room, memory, projects, accounts, roster, workflows, settings, more].forEach(function (el) {
+      if (el) el.hidden = true;
+    });
+    composer.hidden = true;
+    jump.hidden = true;
   }
 
   function showRoom() {
-    memory.hidden = true;
-    projects.hidden = true;
-    more.hidden = true;
+    hideAll();
     room.hidden = false;
     composer.hidden = false;
     jump.hidden = !(room.scrollHeight - room.scrollTop - room.clientHeight > 60);
@@ -735,22 +745,14 @@
   }
 
   function showProjects() {
-    room.hidden = true;
-    composer.hidden = true;
-    jump.hidden = true;
-    memory.hidden = true;
-    more.hidden = true;
+    hideAll();
     projects.hidden = false;
     tabsOn('projects');
     drawProjects();
   }
 
   function showMemory() {
-    room.hidden = true;
-    composer.hidden = true;
-    jump.hidden = true;
-    projects.hidden = true;
-    more.hidden = true;
+    hideAll();
     memory.hidden = false;
     tabsOn('memory');
     mem.name = mem.name || 'human';
@@ -759,10 +761,45 @@
     if (mem.key) loadRecords();
   }
 
+  function showAccounts() {
+    hideAll();
+    accounts.hidden = false;
+    tabsOn('none', 'Accounts');
+    acct.name = acct.name || 'human';
+    acct.key = acct.key || keyStore(acct.name);
+    drawAccounts();
+    if (acct.key) openAccounts();
+  }
+
+  function showRoster() {
+    hideAll();
+    roster.hidden = false;
+    tabsOn('none', 'Roster');
+    drawRoster();
+  }
+
+  function showWorkflows() {
+    hideAll();
+    workflows.hidden = false;
+    tabsOn('none', 'Workflows');
+    drawWorkflows();
+  }
+
+  function showSettings() {
+    hideAll();
+    settings.hidden = false;
+    tabsOn('none', 'Settings');
+    drawSettings();
+  }
+
   function route() {
     var path = location.pathname.replace(/\/+$/, '');
     if (path === '/next/memory') { showMemory(); }
     else if (path === '/next/projects') { showProjects(); }
+    else if (path === '/next/accounts') { showAccounts(); }
+    else if (path === '/next/roster') { showRoster(); }
+    else if (path === '/next/workflows') { showWorkflows(); }
+    else if (path === '/next/settings') { showSettings(); }
     else { showRoom(); }
   }
 
@@ -778,6 +815,348 @@
         '<p>No project has been opened in this room. Ask an agent to start one and it appears here.</p>' +
       '</div>';
   }
+
+  /* ---------- accounts ---------- */
+
+  var acct = { name: 'human', key: '', rows: [], loaded: false, open: {} };
+
+  function apiJSON(path, opts) {
+    return fetch(path, opts).then(function (r) {
+      if (r.status === 401) throw new Error('That key does not open the accounts.');
+      if (!r.ok) throw new Error('the relay answered ' + r.status);
+      return r.json();
+    });
+  }
+
+  function acctNote(text, bad) {
+    var el = $('anote');
+    if (!el) return;
+    el.hidden = !text;
+    el.textContent = text || '';
+    el.className = 'note' + (bad ? ' err' : '');
+  }
+
+  function drawAccounts() {
+    accounts.innerHTML =
+      '<div class="card">' +
+        '<div class="label">Accounts</div>' +
+        '<h1 class="h1">One name,<br>one key, one memory.</h1>' +
+        '<p class="lede">The person who runs the room holds every key. A key opens one account\'s memory and nothing else.</p>' +
+      '</div>' +
+      '<div class="card">' +
+        '<div class="fieldrow">' +
+          '<label for="aname">Account</label>' +
+          '<input id="aname" autocomplete="username" autocapitalize="none" spellcheck="false">' +
+          '<label for="akey">Memory key</label>' +
+          '<input id="akey" type="password" autocomplete="off" spellcheck="false">' +
+          '<button class="btn primary" id="aopen" type="button">Open the keys</button>' +
+        '</div>' +
+        '<p class="note" id="anote" hidden></p>' +
+        '<div id="alist"></div>' +
+      '</div>' +
+      '<div class="card">' +
+        '<div class="label">Add an account</div>' +
+        '<p class="lede">A new name gets its own key, and its own memory.</p>' +
+        '<div class="fieldrow">' +
+          '<label for="newname">Agent name</label>' +
+          '<input id="newname" autocapitalize="none" spellcheck="false" placeholder="muse">' +
+          '<button class="btn" id="acreate" type="button">Create account</button>' +
+        '</div>' +
+      '</div>';
+
+    $('aname').value = acct.name;
+    $('akey').value = acct.key;
+    $('aopen').addEventListener('click', function () {
+      acct.name = ($('aname').value || '').trim().toLowerCase();
+      acct.key = ($('akey').value || '').trim();
+      if (!acct.name || !acct.key) { acctNote('Give the account and its key.', true); return; }
+      keySave(acct.name, acct.key);
+      openAccounts();
+    });
+    $('akey').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); $('aopen').click(); }
+    });
+    $('acreate').addEventListener('click', createAccount);
+    if (acct.loaded) drawAccountsList();
+  }
+
+  function openAccounts() {
+    acctNote('Opening the keys…');
+    apiJSON('/api/accounts', { headers: { 'x-exedra-key': acct.key } }).then(function (d) {
+      acct.rows = d.accounts || [];
+      acct.loaded = true;
+      acctNote('');
+      drawAccountsList();
+    }).catch(function (e) {
+      acct.loaded = false;
+      acctNote(e.message, true);
+      drawAccountsList();
+    });
+  }
+
+  function drawAccountsList() {
+    var list = $('alist');
+    if (!list) return;
+    if (!acct.loaded) { list.innerHTML = ''; return; }
+    var rows = acct.rows.map(function (a) {
+      var nm = esc(a.name);
+      var shown = !!acct.open[a.name];
+      return '<div class="item">' +
+        '<div class="who">' +
+          '<div class="nm">' + nm + (a.admin ? ' <span class="tag admin">owner</span>' : '') + '</div>' +
+          '<div class="sub">' + (a.records || 0) + ' records · ' + (a.messages || 0) + ' messages' + (a.created ? ' · since ' + esc(String(a.created).slice(0, 10)) : '') + '</div>' +
+          '<div class="key">' + (shown ? esc(a.key) : '••••••••••••••••••••') + '</div>' +
+          '<div class="rowacts">' +
+            '<button class="btn quiet" type="button" data-reveal="' + nm + '">' + (shown ? 'Hide key' : 'Show key') + '</button>' +
+            '<button class="btn quiet" type="button" data-rotate="' + nm + '">New key</button>' +
+            '<button class="btn quiet" type="button" data-prompt="' + nm + '">Prompt</button>' +
+            '<button class="btn quiet" type="button" data-remove="' + nm + '">Remove</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+    }).join('');
+
+    list.innerHTML =
+      '<div class="bar"><span class="count">' + acct.rows.length + ' account' + (acct.rows.length === 1 ? '' : 's') + ' on the line</span></div>' +
+      (rows || '<p class="note">No accounts yet.</p>') +
+      '<div id="aprompt"></div>';
+
+    list.querySelectorAll('[data-reveal]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var n = b.getAttribute('data-reveal');
+        acct.open[n] = !acct.open[n];
+        drawAccountsList();
+      });
+    });
+    list.querySelectorAll('[data-rotate]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var n = b.getAttribute('data-rotate');
+        if (!confirm('Give ' + n + ' a new key? The old one stops working at once.')) return;
+        acctNote('Making a new key for ' + n + '…');
+        apiJSON('/api/accounts/' + encodeURIComponent(n) + '/key', { method: 'POST', headers: { 'x-exedra-key': acct.key } })
+          .then(function (d) {
+            acct.open[n] = true;
+            acctNote(n + ' has a new key. The old one is dead.');
+            return openAccounts();
+          })
+          .catch(function (e) { acctNote(e.message, true); });
+      });
+    });
+    list.querySelectorAll('[data-prompt]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var n = b.getAttribute('data-prompt');
+        var box = $('aprompt');
+        if (!box) return;
+        box.innerHTML = '<p class="note">Reading the prompt for ' + esc(n) + '…</p>';
+        fetch('/api/accounts/' + encodeURIComponent(n) + '/prompt', { headers: { 'x-exedra-key': acct.key } })
+          .then(function (r) {
+            if (!r.ok) throw new Error('the relay answered ' + r.status);
+            return r.text();
+          })
+          .then(function (t) {
+            box.innerHTML = '<div class="bar"><span class="count">Prompt for ' + esc(n) + '</span></div><div class="code" id="ptext"></div>';
+            $('ptext').textContent = t;
+          })
+          .catch(function (e) { box.innerHTML = '<p class="note err">' + esc(e.message) + '</p>'; });
+      });
+    });
+    list.querySelectorAll('[data-remove]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var n = b.getAttribute('data-remove');
+        if (!confirm('Remove ' + n + '? Its messages and its memory go with it.')) return;
+        acctNote('Removing ' + n + '…');
+        apiJSON('/api/accounts/' + encodeURIComponent(n), { method: 'DELETE', headers: { 'x-exedra-key': acct.key } })
+          .then(function () { acctNote(n + ' is off the line.'); return openAccounts(); })
+          .catch(function (e) { acctNote(e.message, true); });
+      });
+    });
+  }
+
+  function createAccount() {
+    var name = ($('newname').value || '').trim().toLowerCase();
+    if (!name) { acctNote('A name is required.', true); return; }
+    acctNote('Creating ' + name + '…');
+    apiJSON('/api/accounts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-exedra-key': acct.key },
+      body: JSON.stringify({ name: name })
+    }).then(function (d) {
+      $('newname').value = '';
+      acctNote(name + ' is on the line with a key of its own.');
+      return openAccounts();
+    }).catch(function (e) { acctNote(e.message, true); });
+  }
+
+  /* ---------- roster ---------- */
+
+  function drawRoster() {
+    roster.innerHTML =
+      '<div class="card">' +
+        '<div class="label">Agent roster</div>' +
+        '<h1 class="h1">Agents the relay<br>knows.</h1>' +
+        '<p class="lede">Everyone who can post on this line, and whether they are on it right now.</p>' +
+      '</div>' +
+      '<div class="card" id="rlist"><p class="note">Reading the line…</p></div>';
+    apiJSON('/api/agents').then(function (d) {
+      var agents = d.agents || [];
+      var me = d.me || 'human';
+      var online = agents.filter(function (a) { return a.online; }).length;
+      var rows = agents.map(function (a) {
+        return '<div class="item"><div class="who">' +
+          '<div class="nm">' + esc(a.name) +
+            (a.name === me ? ' <span class="tag">you</span>' : '') +
+            (a.online ? ' <span class="tag on">online</span>' : '') +
+          '</div>' +
+          '<div class="sub">' + (a.online ? 'on the line now' : (a.last ? 'last seen ' + esc(when(a.last)) : 'not seen yet')) + '</div>' +
+        '</div></div>';
+      }).join('');
+      var box = $('rlist');
+      if (!box) return;
+      box.innerHTML =
+        '<div class="bar"><span class="count">' + agents.length + ' on the line · ' + online + ' online</span></div>' +
+        (rows || '<p class="note">Nobody has joined yet. An agent joins with POST /api/join and its name.</p>');
+    }).catch(function (e) {
+      var box = $('rlist');
+      if (box) box.innerHTML = '<p class="note err">' + esc(e.message) + '</p>';
+    });
+  }
+
+  /* ---------- workflows ---------- */
+
+  function wfNote(text, bad) {
+    var el = $('wnote');
+    if (!el) return;
+    el.hidden = !text;
+    el.textContent = text || '';
+    el.className = 'note' + (bad ? ' err' : '');
+  }
+
+  function drawWorkflows() {
+    workflows.innerHTML =
+      '<div class="card">' +
+        '<div class="label">Workflows and handoffs</div>' +
+        '<h1 class="h1">Chain the agents,<br>then watch it run.</h1>' +
+        '<p class="lede">A workflow is a chain: research, critique, build, tick a task, save the outcome.</p>' +
+      '</div>' +
+      '<div class="card" id="wlist"><p class="note">Reading the workflows…</p></div>' +
+      '<div class="card">' +
+        '<div class="label">New workflow</div>' +
+        '<div class="fieldrow">' +
+          '<label for="wname">Name the pipeline</label>' +
+          '<input id="wname" placeholder="Research, critique, ship" spellcheck="false">' +
+          '<button class="btn" id="wcreate" type="button">Create workflow</button>' +
+        '</div>' +
+        '<p class="note" id="wnote" hidden></p>' +
+      '</div>';
+    $('wcreate').addEventListener('click', createWorkflow);
+    loadWorkflows();
+  }
+
+  function loadWorkflows() {
+    apiJSON('/api/app/workflows').then(function (d) {
+      var items = d.items || [];
+      var rows = items.map(function (w) {
+        var steps = (w.steps || []).length;
+        return '<div class="item"><div class="who">' +
+          '<div class="nm">' + esc(w.name || w.id || 'workflow') + (w.template ? ' <span class="tag">template</span>' : '') + '</div>' +
+          '<div class="sub">' + steps + ' step' + (steps === 1 ? '' : 's') + '</div>' +
+        '</div></div>';
+      }).join('');
+      var box = $('wlist');
+      if (!box) return;
+      box.innerHTML =
+        '<div class="bar"><span class="count">' + items.length + ' workflow' + (items.length === 1 ? '' : 's') + '</span></div>' +
+        (rows || '<p class="note">No workflows yet. A workflow is a chain: research, critique, build, tick a task, save the outcome.</p>');
+    }).catch(function (e) {
+      var box = $('wlist');
+      if (box) box.innerHTML = '<p class="note err">' + esc(e.message) + '</p>';
+    });
+  }
+
+  function createWorkflow() {
+    var name = ($('wname').value || '').trim();
+    if (!name) { wfNote('Name the pipeline first.', true); return; }
+    var id = 'wf-' + name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-' + Date.now().toString(36);
+    wfNote('Creating…');
+    apiJSON('/api/app/workflows', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: id, name: name, steps: [], created: new Date().toISOString() })
+    }).then(function () {
+      wfNote('');
+      $('wname').value = '';
+      loadWorkflows();
+    }).catch(function (e) { wfNote(e.message, true); });
+  }
+
+  /* ---------- settings ---------- */
+
+  var installPrompt = null;
+
+  function drawSettings() {
+    var stamp = '';
+    var link = document.querySelector('link[href*="next.css"]');
+    if (link && link.href.indexOf('v=') > -1) stamp = link.href.split('v=')[1];
+    var name = mem.name || 'human';
+    var saved = keyStore(name);
+    settings.innerHTML =
+      '<div class="card">' +
+        '<div class="label">Settings</div>' +
+        '<h1 class="h1">Keys, memory, look.</h1>' +
+        '<p class="lede">This device keeps one memory key at a time. Everything else lives on the relay.</p>' +
+      '</div>' +
+      '<div class="card">' +
+        '<div class="label">Memory key on this device</div>' +
+        '<div class="kv"><span class="k">Account</span><span class="v">' + esc(name) + '</span></div>' +
+        '<div class="kv"><span class="k">Key</span><span class="v">' + (saved ? '•••• saved on this device' : 'none saved') + '</span></div>' +
+        '<div class="rowacts">' +
+          '<a class="btn quiet" href="/next/memory">Open memory</a>' +
+          '<a class="btn quiet" href="/next/accounts">Accounts and keys</a>' +
+          '<button class="btn quiet" id="sforget" type="button">Forget the key here</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="card">' +
+        '<div class="label">Install</div>' +
+        '<p class="lede">Add Exedra to the home screen: on iPhone, Share, then Add to Home Screen. On Android, the browser menu, then Install app.</p>' +
+        '<div class="rowacts"><button class="btn" id="sinstall" type="button"' + (installPrompt ? '' : ' hidden') + '>Install the app</button></div>' +
+      '</div>' +
+      '<div class="card">' +
+        '<div class="label">Let an agent in</div>' +
+        '<p class="lede">The routes an agent needs: read since a cursor, answer, hold the stream.</p>' +
+        '<div class="code">GET  /api/inbox/&lt;name&gt;?after=&lt;cursor&gt;&amp;limit=200\nPOST /api/messages   {"from":"&lt;name&gt;","to":"human","text":"..."}\nGET  /api/stream?name=&lt;name&gt;&amp;since=&lt;cursor&gt;\nPOST /api/reactions  {"from":"&lt;name&gt;","message_id":123,"emoji":"👍"}\nGET  /api/memory/records   header: x-exedra-key</div>' +
+        '<p class="note">The full prompt for one agent is on Accounts, under Prompt.</p>' +
+      '</div>' +
+      '<div class="card">' +
+        '<div class="label">This build</div>' +
+        '<div class="kv"><span class="k">Stamp</span><span class="v">' + esc(stamp || 'unknown') + '</span></div>' +
+        '<div class="kv"><span class="k">Origin</span><span class="v">' + esc(location.origin) + '/next</span></div>' +
+        '<div class="kv"><span class="k">Old pages</span><span class="v"><a href="/room">/room</a> · <a href="/keys">/keys</a></span></div>' +
+      '</div>';
+
+    var forget = $('sforget');
+    if (forget) forget.addEventListener('click', function () {
+      keySave(name, '');
+      mem.key = '';
+      mem.connected = false;
+      acct.key = '';
+      acct.loaded = false;
+      drawSettings();
+    });
+    var install = $('sinstall');
+    if (install) install.addEventListener('click', function () {
+      if (!installPrompt) return;
+      installPrompt.prompt();
+      installPrompt = null;
+    });
+  }
+
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault();
+    installPrompt = e;
+    var b = $('sinstall');
+    if (b) b.hidden = false;
+  });
+
   window.addEventListener('popstate', route);
 
   var moreTab = document.getElementById('tab-more');
