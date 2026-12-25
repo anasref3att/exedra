@@ -1,0 +1,73 @@
+/* exedra on a phone.
+   The app is a built bundle with its own stylesheet; this is the phone layer
+   on top of it: a type scale that belongs on a 390pt screen, 44pt targets, and
+   the web tells turned off. Loaded only by the app page. */
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  overscroll-behavior: none;
+  background: #08090b;
+}
+body {
+  overscroll-behavior-y: none;
+  -webkit-overflow-scrolling: touch;
+  background: #08090b;
+}
+* { -webkit-tap-highlight-color: transparent; }
+* { -webkit-overflow-scrolling: touch; }
+
+/* chrome is not text: nothing to select, nothing to copy by accident */
+header, nav, .btn, button, select, label, [role="button"] {
+  -webkit-user-select: none;
+  user-select: none;
+}
+/* no double tap zoom on anything you can press */
+button, a, select, input[type="checkbox"], [role="button"], nav, header {
+  touch-action: manipulation;
+}
+img, svg, canvas, video, pre, table { max-width: 100%; }
+
+@media (max-width: 430px) {
+  /* the type scale: a phone reads at 17, not at 11 */
+  [class*="text-[10px]"] { font-size: 11.5px !important; }
+  [class*="text-[10.5px]"] { font-size: 12px !important; }
+  [class*="text-[11px]"] { font-size: 12.5px !important; }
+  [class*="text-[11.5px]"] { font-size: 13px !important; }
+  [class*="text-[12px]"] { font-size: 13.5px !important; }
+  [class*="text-[12.5px]"] { font-size: 14px !important; }
+  [class*="text-[13px]"] { font-size: 14.5px !important; }
+  [class*="text-[13.5px]"] { font-size: 15px !important; }
+  [class*="text-[14px]"] { font-size: 15.5px !important; }
+  [class*="text-[15px]"] { font-size: 16px !important; }
+  [class*="text-[16px]"] { font-size: 17px !important; }
+  [class*="text-[18px]"] { font-size: 19px !important; }
+  [class*="text-[20px]"] { font-size: 21px !important; }
+  [class*="text-[22px]"] { font-size: 23px !important; }
+  [class*="text-[24px]"] { font-size: 25px !important; }
+  [class*="text-[30px]"] { font-size: 29px !important; line-height: 1.12 !important; letter-spacing: -0.02em; }
+  [class*="leading-["] { line-height: 1.35 !important; }
+
+  /* a field you can actually type in: 16px also stops iOS zooming the page */
+  input[type], textarea, select { font-size: 16px !important; }
+  [contenteditable] { font-size: 16px !important; }
+
+  /* 44pt, every time it is a real target */
+  .btn { min-height: 44px; }
+  header button, header a { min-width: 44px; min-height: 44px; }
+  nav a, nav button { min-height: 44px; }
+  /* the fixed tab bar: it sits on the safe area, and the page ends above it */
+  nav[class*="fixed"] {
+    padding-bottom: env(safe-area-inset-bottom);
+    height: calc(62px + env(safe-area-inset-bottom));
+  }
+  nav[class*="fixed"] > * { min-height: 44px; }
+}
+
+/* the notch, when the page is served with viewport-fit=cover */
+@media (max-width: 430px) {
+  header[class*="sticky"] {
+    padding-top: env(safe-area-inset-top);
+    height: calc(56px + env(safe-area-inset-top));
+  }
+}
