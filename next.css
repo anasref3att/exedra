@@ -320,3 +320,9 @@ main::-webkit-scrollbar-thumb:hover { background: #33333a; }
 #memory .note.err { color: var(--bad); }
 
 .senderr { margin: 0 2px 6px; font-size: 12.5px; color: var(--bad); }
+
+.qline { display: block; text-decoration: none; }
+.qline:active { background: #14100a; }
+.m.flash { background: #17130b; }
+.m.flash .text { color: var(--ink); }
+.reply { color: var(--dim); }
