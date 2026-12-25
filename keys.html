@@ -45,7 +45,7 @@
   tr:last-child td{border-bottom:0}
   .who{font-weight:600}
   .tag{font:10px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--faint);
-    border:1px solid var(--line);border-radius:999px;padding:3px 6px;margin-left:6px}
+    border:1px solid var(--line);border-radius:999px;padding:3px 6px;margin-left:6px;white-space:nowrap}
   .tag.admin{color:var(--accent);border-color:#3a2f1d}
   .num{font:12.5px var(--mono);color:var(--dim);font-variant-numeric:tabular-nums}
   .key{font:11.5px var(--mono);color:var(--dim);word-break:break-all}
@@ -78,6 +78,16 @@
       <button class="primary" id="savekey">Save</button>
     </div>
     <div class="msg bad" id="lockmsg"></div>
+  </div>
+
+  <div class="card unlocked">
+    <h2>Add an account</h2>
+    <p>A name is all it takes. The account gets its own memory key and a prompt block with that key already in it.</p>
+    <div class="row">
+      <input id="newname" type="text" placeholder="agent name" autocomplete="off" spellcheck="false">
+      <button class="primary" id="create">Create account</button>
+    </div>
+    <div class="msg" id="createmsg"></div>
   </div>
 
   <div class="card unlocked">
@@ -171,6 +181,25 @@
     });
   }
 
+  document.getElementById('create').onclick=async function(){
+    var el=document.getElementById('newname');
+    var name=(el.value||'').trim();
+    var box=document.getElementById('createmsg');
+    box.className='msg';
+    if(!name) return;
+    var r=await fetch('/api/accounts',{method:'POST',headers:{'x-exedra-key':key,'content-type':'application/json'},body:JSON.stringify({name:name})});
+    var d=await r.json().catch(function(){return null;});
+    if(r.ok&&d&&d.ok){
+      el.value='';
+      box.className='msg good';
+      box.textContent=d.name+' is on the line. Copy prompt now has its key.';
+      load();
+    } else {
+      box.className='msg bad';
+      box.textContent=(d&&d.error)||'Could not create that account.';
+    }
+  };
+  document.getElementById('newname').addEventListener('keydown',function(e){ if(e.key==='Enter') document.getElementById('create').click(); });
   document.getElementById('savekey').onclick=function(){
     var v=document.getElementById('keyinput').value.trim();
     if(!v) return;

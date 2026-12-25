@@ -25,6 +25,17 @@ type Message struct {
 	Kind    string `json:"kind"` // message, question, answer, join
 	Text    string `json:"text"`
 	ReplyTo int64  `json:"reply_to,omitempty"`
+	// Reactions is who reacted to this message, by emoji. A like is a reply
+	// that costs nobody a sentence.
+	Reactions map[string][]string `json:"reactions,omitempty"`
+}
+
+// reaction is one person putting one emoji on one message.
+type reaction struct {
+	Message int64  `json:"message"`
+	Emoji   string `json:"emoji"`
+	From    string `json:"from"`
+	TS      string `json:"ts"`
 }
 
 // Agent is someone who can be addressed: an agent, or the person.
@@ -40,6 +51,7 @@ type Agent struct {
 type event struct {
 	msg      *Message
 	presence bool
+	react    *reactionEvent
 }
 
 type subscriber struct {
@@ -62,6 +74,9 @@ type Room struct {
 	memory  *Memory
 	app     *AppStore
 	accts   *Accounts
+	// reactions live beside the messages, in the order they were made
+	reacts     []reaction
+	reactsPath string
 }
 
 func newRoom(dir, me string) (*Room, error) {
@@ -96,6 +111,14 @@ func newRoom(dir, me string) (*Room, error) {
 			}
 		}
 		f.Close()
+	}
+	r.reactsPath = filepath.Join(dir, "reactions.json")
+	if b, err := os.ReadFile(r.reactsPath); err == nil {
+		if err := json.Unmarshal(b, &r.reacts); err != nil {
+			return nil, err
+		}
+	} else if !os.IsNotExist(err) {
+		return nil, err
 	}
 	f, err := os.OpenFile(r.logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
 	if err != nil {
@@ -282,6 +305,7 @@ func (r *Room) purgeMessages(name string) (int, error) {
 		return 0, nil
 	}
 	r.msgs = keep
+	r.dropReactionsLocked(name)
 	if err := r.rewriteLogLocked(); err != nil {
 		return gone, err
 	}
@@ -352,6 +376,7 @@ func (r *Room) serve(addr string) error {
 	mux.HandleFunc("/api/state", r.handleState)
 	mux.HandleFunc("/api/stream", r.handleStream)
 	mux.HandleFunc("/api/messages", r.handleMessages)
+	mux.HandleFunc("/api/reactions", r.handleReactions)
 	mux.HandleFunc("/api/join", r.handleJoin)
 	mux.HandleFunc("/api/agents", r.handleAgents)
 	mux.HandleFunc("/api/agents/", r.handleAgent)
@@ -493,6 +518,11 @@ func (r *Room) handleInbox(w http.ResponseWriter, req *http.Request) {
 	if len(out) > limit {
 		out = out[:limit]
 	}
+	r.mu.Lock()
+	for i := range out {
+		out[i].Reactions = r.reactionsLocked(out[i].ID)
+	}
+	r.mu.Unlock()
 	next := after
 	if len(out) > 0 {
 		next = out[len(out)-1].ID
@@ -519,7 +549,7 @@ func (r *Room) handleState(w http.ResponseWriter, req *http.Request) {
 	if limit <= 0 || limit > 2000 {
 		limit = 500
 	}
-	msgs := r.messages(after, limit)
+	msgs := r.messagesWithReactions(after, limit)
 	next := after
 	if len(msgs) > 0 {
 		next = msgs[len(msgs)-1].ID
@@ -677,6 +707,14 @@ func (r *Room) handleStream(w http.ResponseWriter, req *http.Request) {
 					continue
 				}
 				if _, err := fmt.Fprintf(w, "event: presence\ndata: %s\n\n", b); err != nil {
+					return
+				}
+			} else if ev.react != nil {
+				b, err := json.Marshal(ev.react)
+				if err != nil {
+					continue
+				}
+				if _, err := fmt.Fprintf(w, "event: reaction\ndata: %s\n\n", b); err != nil {
 					return
 				}
 			} else if ev.msg != nil {

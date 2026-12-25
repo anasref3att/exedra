@@ -185,6 +185,19 @@ func toolList() []map[string]any {
 			},
 		},
 		{
+			"name":        "exedra_react",
+			"description": "Put an emoji on a message instead of writing a reply: a like, a heart, a laugh. Use it when a sentence would add nothing. The message id is the id you were given or saw in the room.",
+			"inputSchema": map[string]any{
+				"type":     "object",
+				"required": []string{"message_id"},
+				"properties": map[string]any{
+					"message_id": map[string]any{"type": "number", "description": "Id of the message to react to."},
+					"emoji":      map[string]any{"type": "string", "description": "One emoji. Default thumbs up."},
+					"action":     map[string]any{"type": "string", "description": "add (default), remove to take your reaction back, or toggle."},
+				},
+			},
+		},
+		{
 			"name":        "exedra_who",
 			"description": "Who is on the line: the person and every agent the relay knows, with whether they are connected right now.",
 			"inputSchema": map[string]any{"type": "object", "properties": map[string]any{}},
@@ -252,6 +265,25 @@ func (s *mcpServer) call(name string, a map[string]interface{}) (string, bool) {
 			return fmt.Sprintf("%s has not answered yet (question #%d is still in the room; the answer will arrive as a message).", to, question.ID), false
 		}
 		return fmt.Sprintf("%s answered: %s", m.From, m.Text), false
+
+	case "exedra_react":
+		id := int64(num(a["message_id"]))
+		if id == 0 {
+			return "exedra_react needs message_id", true
+		}
+		emoji := str(a["emoji"])
+		if emoji == "" {
+			emoji = "👍"
+		}
+		action := str(a["action"])
+		if action == "toggle" {
+			action = ""
+		}
+		agg, err := s.c.React(id, emoji, action)
+		if err != nil {
+			return "could not react: " + err.Error(), true
+		}
+		return fmt.Sprintf("reacted %s to #%d, %d on it now", emoji, id, len(agg[emoji])), false
 
 	case "exedra_who":
 		var out struct {

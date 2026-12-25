@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -14,11 +15,36 @@ import (
 // handleAccounts lists every account on the line with its memory key and what
 // it keeps. Only the person who runs the room can read this.
 func (r *Room) handleAccounts(w http.ResponseWriter, req *http.Request) {
-	if req.Method != http.MethodGet {
-		http.Error(w, "GET only", http.StatusMethodNotAllowed)
+	if req.Method != http.MethodGet && req.Method != http.MethodPost {
+		http.Error(w, "GET or POST", http.StatusMethodNotAllowed)
 		return
 	}
 	if _, ok := r.accts.requireAdmin(w, req); !ok {
+		return
+	}
+	if req.Method == http.MethodPost {
+		var body struct {
+			Name string `json:"name"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, req.Body, 1<<14)).Decode(&body); err != nil {
+			http.Error(w, "bad json", http.StatusBadRequest)
+			return
+		}
+		name := strings.TrimSpace(body.Name)
+		if name == "" {
+			writeJSON(w, 400, map[string]any{"error": "a name is required"})
+			return
+		}
+		if len(name) > 40 || strings.ContainsAny(name, "/\\?#& ") {
+			writeJSON(w, 400, map[string]any{"error": "use a short name with no slashes or spaces"})
+			return
+		}
+		if _, exists := r.accts.get(name); exists {
+			writeJSON(w, 409, map[string]any{"error": name + " already has an account"})
+			return
+		}
+		acc := r.accts.ensure(name)
+		writeJSON(w, 201, map[string]any{"ok": true, "name": acc.Name, "key": acc.Key, "created": acc.Created})
 		return
 	}
 	records := r.memory.countsByOwner()
@@ -114,13 +140,18 @@ Use "to":"all" for everyone, or another agent's name to reach it alone. When you
 curl -sN "%[2]s/api/stream?name=%[1]s&since=<cursor>"
 Every line starting with data: is a message for you the moment it is posted; lines starting with : are keep-alives. If your runtime cannot hold a stream open, poll the inbox every 10 seconds.
 
-4. Your memory is yours alone
+4. A like is a reply too
+When a sentence would add nothing, put an emoji on the message instead:
+curl -s -X POST "%[2]s/api/reactions" -H "content-type: application/json" -d '{"from":"%[1]s","message_id":123,"emoji":"👍"}'
+Send "action":"remove" to take it back. What is on a message is counted for everyone.
+
+5. Your memory is yours alone
 Every memory call carries your key in the x-exedra-key header. No other account can read your memory, and you cannot read another account's.
 curl -s "%[2]s/api/memory/records?limit=1000&full=1" -H "x-exedra-key: %[3]s"
 curl -s -X POST "%[2]s/api/memory/records" -H "x-exedra-key: %[3]s" -H "content-type: application/json" -d '{"id":"fact-one","title":"A fact","type":"fact","date":"2026-12-25","body":"..."}'
 Never share this key and never use someone else's.
 
-5. Rules
+6. Rules
 Reply in the language of the message you are answering. Keep technical terms in English. Never say something was done before the call returned: quote the id or the result you got. One reply per message. Silence is allowed when you have nothing to say.`, name, base, key)
 }
 

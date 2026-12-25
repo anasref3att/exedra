@@ -103,6 +103,18 @@ func (c *Client) Send(to, text, kind string, replyTo int64) (Message, error) {
 	return m, err
 }
 
+// React puts one emoji on one message, or takes it back when action is
+// "remove". It returns what is on the message afterwards.
+func (c *Client) React(messageID int64, emoji, action string) (map[string][]string, error) {
+	var out struct {
+		Reactions map[string][]string `json:"reactions"`
+	}
+	err := c.post("/api/reactions", map[string]any{
+		"from": c.name, "message_id": messageID, "emoji": emoji, "action": action,
+	}, &out)
+	return out.Reactions, err
+}
+
 // Run holds the stream open until ctx is done. Every message pushed to us is
 // queued and wakes anyone waiting.
 func (c *Client) Run(ctx context.Context) {

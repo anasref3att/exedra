@@ -59,6 +59,17 @@
   .reply button{background:none;border:0;padding:8px 2px;font-size:13px;font-weight:600;color:var(--accent)}
   .answered{grid-column:1/-1;margin-top:10px;font:11px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--faint)}
 
+  .rx{grid-column:1/-1;display:flex;align-items:center;gap:4px;margin-top:7px;flex-wrap:wrap}
+  .rx button{
+    display:inline-flex;align-items:center;gap:4px;min-width:26px;height:24px;padding:0 7px;
+    background:none;border:1px solid transparent;border-radius:999px;font-size:13px;line-height:1;
+    color:var(--faint);transition:border-color .15s,color .15s,background .15s;
+  }
+  .rx button:hover{border-color:var(--line);color:var(--dim)}
+  .rx button .n{font:10.5px var(--mono);color:var(--faint);font-variant-numeric:tabular-nums}
+  .rx button.on{border-color:#3a2f1d;background:#191308;color:var(--ink)}
+  .rx button.on .n{color:var(--accent)}
+
   .sys{text-align:center;font:11px/1.7 var(--mono);color:var(--faint);letter-spacing:.02em;padding:18px 0 0}
   .err{text-align:center;font:12px/1.6 var(--mono);color:#e07a5f;padding:14px 0 0}
 
@@ -120,7 +131,8 @@
 
 <script>
 (function(){
-  var state = { me:'human', agents:[], lastId:0, stick:true, es:null };
+  var state = { me:'human', agents:[], lastId:0, stick:true, es:null, reactions:{} };
+  var QUICK = ['👍','❤️','😂','👀'];
   var feed = document.getElementById('feed');
   var main = document.getElementById('main');
   var toSel = document.getElementById('to');
@@ -157,11 +169,54 @@
         '<div class="meta">' + head + '</div>' +
         '<time>' + hhmm(m.ts) + '</time>' +
         '<div class="body">' + esc(m.text) + '</div>';
+      el.dataset.id = String(m.id);
+      if (m.reactions) state.reactions[m.id] = m.reactions;
+      el.appendChild(reactionRow(m.id));
       if (m.kind === 'question' && !mine) el.appendChild(replyBox(m));
       if (m.kind === 'answer' && m.reply_to) markAnswered(m.reply_to);
     }
     feed.appendChild(el);
     scrollDown();
+  }
+
+  function reactionRow(id){
+    var row = document.createElement('div');
+    row.className = 'rx';
+    row.dataset.id = String(id);
+    fillReactions(row, id);
+    return row;
+  }
+
+  function fillReactions(row, id){
+    var rx = state.reactions[id] || {};
+    var seen = QUICK.slice();
+    Object.keys(rx).forEach(function(e){ if (seen.indexOf(e) < 0) seen.push(e); });
+    row.innerHTML = '';
+    seen.forEach(function(emoji){
+      var who = rx[emoji] || [];
+      var mine = who.some(function(n){ return n === state.me; });
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = mine ? 'on' : '';
+      b.title = who.length ? who.join(', ') : 'React with ' + emoji;
+      b.innerHTML = '<span>' + emoji + '</span>' + (who.length ? '<span class="n">' + who.length + '</span>' : '');
+      b.addEventListener('click', function(){ react(id, emoji); });
+      row.appendChild(b);
+    });
+  }
+
+  function react(id, emoji){
+    fetch('/api/reactions', {
+      method:'POST', headers:{'content-type':'application/json'},
+      body:JSON.stringify({ from: state.me, message_id: id, emoji: emoji })
+    }).then(function(r){
+      if (!r.ok) return r.text().then(function(t){ flash(t || ('error ' + r.status)); });
+      return r.json().then(function(d){
+        state.reactions[id] = d.reactions || {};
+        var row = feed.querySelector('.rx[data-id="' + id + '"]');
+        if (row) fillReactions(row, id);
+      });
+    }).catch(function(e){ flash('offline: ' + e.message); });
   }
 
   function replyBox(q){
@@ -235,6 +290,15 @@
     state.es = es;
     es.onopen = function(){ dot.classList.add('on'); };
     es.onmessage = function(e){ try { addMessage(JSON.parse(e.data)); } catch(_){} };
+    es.addEventListener('reaction', function(e){
+      try {
+        var d = JSON.parse(e.data);
+        if (!d || !d.message_id) return;
+        state.reactions[d.message_id] = d.reactions || {};
+        var row = feed.querySelector('.rx[data-id="' + d.message_id + '"]');
+        if (row) fillReactions(row, d.message_id);
+      } catch(_){}
+    });
     es.addEventListener('presence', function(e){
       try { var d = JSON.parse(e.data); if (d.agents) { state.agents = d.agents; renderAgents(); } } catch(_){}
     });
