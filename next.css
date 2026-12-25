@@ -542,3 +542,4 @@ nav.tabs { flex: none; display: grid; grid-template-columns: repeat(5, 1fr); ali
 #send.has { background: var(--accent); border-color: var(--accent); color: var(--canvas); }
 /* Arabic is its own family at the same size: no fallback voice in a mixed line */
 .m .txt.ar, .ar { font-family: "IBM Plex Sans Arabic", var(--sans); font-size: 16px; line-height: 1.7; letter-spacing: 0; text-transform: none; }
+.m .rx .pick .rep { font: 400 12px/16px var(--mono); color: var(--ink-2); }
