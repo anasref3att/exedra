@@ -757,11 +757,17 @@
 
   var dash = { msgs: [], agents: [], tasks: { done: 0, total: 0 }, memory: null, busy: false };
 
+  var dashTimer = null;
+
   function showAgora() {
     hideAll();
     agora.hidden = false;
     tabsOn('agora');
     drawAgora();
+    if (dashTimer) clearInterval(dashTimer);
+    dashTimer = setInterval(function () {
+      if (!agora.hidden) drawDash();
+    }, 30000);
   }
 
   function ago(ts) {
@@ -805,8 +811,19 @@
     });
   }
 
+  // One definition of being on the line, used by the hero number, the radar and
+  // its count: the relay has heard from that agent in the last ten minutes.
+  var ON_LINE_MS = 10 * 60 * 1000;
+
+  function onLine(a) {
+    if (!a || !a.last) return false;
+    var t = new Date(a.last).getTime();
+    if (isNaN(t)) return false;
+    return (Date.now() - t) <= ON_LINE_MS;
+  }
+
   function drawDash() {
-    var online = dash.agents.filter(function (a) { return a.online; }).length;
+    var online = dash.agents.filter(onLine).length;
     var el;
     if ((el = $('st-agents'))) el.textContent = online + '/' + dash.agents.length;
     if ((el = $('st-tasks'))) el.textContent = dash.tasks.done + '/' + dash.tasks.total;
@@ -840,21 +857,25 @@
       return '<line class="spoke" x1="' + (cx - Math.cos(rad) * R) + '" y1="' + (cy - Math.sin(rad) * R) +
         '" x2="' + (cx + Math.cos(rad) * R) + '" y2="' + (cy + Math.sin(rad) * R) + '"/>';
     }).join('');
-    var agents = dash.agents.filter(function (a) { return a.name !== state.me; });
-    var active = agents.filter(function (a) { return a.online; }).length;
+    // the same list, and the same count, as the hero number
+    var agents = dash.agents.filter(onLine);
+    var act = $('radaractive');
+    if (act) act.textContent = agents.length + ' active';
+    if (!agents.length) {
+      box.innerHTML = '<p class="emptylog">Nobody has spoken in the last ten minutes.</p>';
+      return;
+    }
     var blips = agents.map(function (a, i) {
       var ang = (i / Math.max(agents.length, 1)) * Math.PI * 2 - Math.PI / 2;
-      var mins = a.last ? (Date.now() - new Date(a.last).getTime()) / 60000 : 999;
-      var r = Math.max(18, Math.min(96, 96 * (mins / 60)));
+      var mins = Math.max(0, (Date.now() - new Date(a.last).getTime()) / 60000);
+      var r = Math.max(20, Math.min(92, 92 * (mins / 10)));
       var x = cx + Math.cos(ang) * r, y = cy + Math.sin(ang) * r;
-      var cls = a.online || mins < 5 ? 'blip recent' : 'blip';
-      return '<circle class="' + cls + '" cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="4"/>' +
-        '<text x="' + (x + 7).toFixed(1) + '" y="' + (y + 3).toFixed(1) + '">' + esc(a.name) + '</text>';
+      var lx = Math.min(200, Math.max(10, x + 8));
+      return '<circle class="blip recent" cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="4"/>' +
+        '<text x="' + lx.toFixed(1) + '" y="' + (y + 3).toFixed(1) + '">' + esc(a.name) + ' · ' + esc(ago(a.last)) + '</text>';
     }).join('');
-    box.innerHTML = '<svg viewBox="0 0 210 210" role="img" aria-label="Agents by how recently they spoke">' +
+    box.innerHTML = '<svg viewBox="0 0 210 210" role="img" aria-label="Agents heard from in the last ten minutes">' +
       rings + spokes + blips + '</svg>';
-    var act = $('radaractive');
-    if (act) act.textContent = active + ' active';
   }
 
   function drawCount() {
