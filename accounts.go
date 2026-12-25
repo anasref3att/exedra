@@ -169,6 +169,21 @@ func (a *Accounts) byKey(k string) (*Account, bool) {
 	return nil, false
 }
 
+// authorized says whether a key belongs to the account a post claims to come
+// from. A post has to prove the name it writes under, so a deleted account
+// cannot write and nobody can write as someone else.
+func (a *Accounts) authorized(name, key string) bool {
+	key = strings.TrimSpace(key)
+	if key == "" {
+		return false
+	}
+	acc, ok := a.get(name)
+	if !ok || acc == nil || acc.Key == "" {
+		return false
+	}
+	return subtle.ConstantTimeCompare([]byte(acc.Key), []byte(key)) == 1
+}
+
 // caller is who is asking: the account whose memory key came with the request.
 func (a *Accounts) caller(req *http.Request) (*Account, bool) {
 	k := strings.TrimSpace(req.Header.Get("X-Exedra-Key"))
