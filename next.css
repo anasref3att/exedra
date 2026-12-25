@@ -559,3 +559,13 @@ nav.tabs { flex: none; display: grid; grid-template-columns: repeat(5, 1fr); ali
 }
 .m .qline b, .m .qline bdi { font-weight: 500; color: var(--ink-2); }
 nav.tabs { grid-template-columns: repeat(4, 1fr); }
+
+/* the bar is an opaque surface: nothing scrolls through it */
+header {
+  position: sticky; top: 0; z-index: 10;
+  height: 44px; padding-top: 0; overflow: hidden;
+  background: var(--canvas); border-bottom: 1px solid var(--hair);
+}
+header .bar { height: 44px; }
+.composer { position: relative; z-index: 10; background: var(--canvas); }
+nav.tabs { position: relative; z-index: 10; }
