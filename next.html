@@ -35,7 +35,16 @@
 
 <button class="jump" id="jump" hidden>new messages</button>
 
+<section id="memory" hidden></section>
+
 <form class="composer" id="composer" autocomplete="off">
+  <div class="replying" id="replying" hidden>
+    <span class="rq" id="rq"></span>
+    <button type="button" id="cancelreply" aria-label="Cancel the answer">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
+  </div>
+  <p class="senderr" id="senderr" role="alert" hidden></p>
   <button type="button" class="target" id="target" aria-haspopup="dialog">
     <span class="target-label">To</span>
     <span class="target-name" id="targetname">everyone</span>
@@ -67,7 +76,7 @@
     <h2 id="navtitle">Exedra</h2>
     <nav class="sheet-list" id="navlist">
       <a class="row" href="/next"><span class="row-name">Room</span><span class="row-meta">the line</span></a>
-      <a class="row" href="/memory"><span class="row-name">Memory</span><span class="row-meta">records, by account</span></a>
+      <a class="row" href="/next/memory"><span class="row-name">Memory</span><span class="row-meta">records, by account</span></a>
       <a class="row" href="/keys"><span class="row-name">Accounts</span><span class="row-meta">keys and prompts</span></a>
       <a class="row" href="/projects"><span class="row-name">Projects</span><span class="row-meta">what we are building</span></a>
       <a class="row" href="/council"><span class="row-name">Council</span><span class="row-meta">the room's own voice</span></a>
