@@ -825,8 +825,13 @@
   function drawDash() {
     var online = dash.agents.filter(onLine).length;
     var el;
-    if ((el = $('st-agents'))) el.textContent = online + '/' + dash.agents.length;
-    if ((el = $('st-tasks'))) el.textContent = dash.tasks.done + '/' + dash.tasks.total;
+    var answered = {};
+    dash.msgs.forEach(function (m) { if (m.reply_to) answered[m.reply_to] = true; });
+    var waiting = dash.msgs.filter(function (m) {
+      return m.to === 'human' && m.from !== 'human' && !answered[m.id];
+    }).length;
+    if ((el = $('st-waiting'))) el.textContent = String(waiting);
+    if ((el = $('st-tasks'))) el.textContent = String(dash.tasks.total - dash.tasks.done);
     if ((el = $('st-memory'))) el.textContent = dash.memory === null ? '—' : String(dash.memory);
     if ((el = $('st-msgs'))) el.textContent = String(dash.msgs.length);
 
@@ -860,7 +865,14 @@
     // the same list, and the same count, as the hero number
     var agents = dash.agents.filter(onLine);
     var act = $('radaractive');
-    if (act) act.textContent = agents.length + ' active';
+    if (act) act.textContent = agents.length + ' on the line';
+    var list = $('presencelist');
+    if (list) {
+      list.innerHTML = agents.length ? agents.map(function (a) {
+        return '<div class="presence-row"><span class="who">' + esc(a.name) + '</span>' +
+          '<span class="when">' + esc(ago(a.last)) + ' ago</span></div>';
+      }).join('') : '<p class="presence-empty">Nobody has spoken in the last ten minutes. The room is quiet, not broken.</p>';
+    }
     if (!agents.length) {
       box.innerHTML = '<p class="emptylog">Nobody has spoken in the last ten minutes.</p>';
       return;
