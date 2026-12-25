@@ -59,6 +59,7 @@
   var more = $('more');
   var composer = $('composer');
   var memory = $('memory');
+  var agora = $('agora');
   var accounts = $('accounts');
   var roster = $('roster');
   var workflows = $('workflows');
@@ -524,8 +525,14 @@
   function listen() {
     if (!window.EventSource) return;
     var es = new EventSource('/api/stream?name=' + encodeURIComponent(state.me));
-    es.onopen = function () { presenceDot.classList.add('on'); };
-    es.onerror = function () { presenceDot.classList.remove('on'); };
+    es.onopen = function () {
+      presenceDot.classList.add('on');
+      setLive(true);
+    };
+    es.onerror = function () {
+      presenceDot.classList.remove('on');
+      setLive(false);
+    };
     es.addEventListener('message', function (e) {
       var m;
       try { m = JSON.parse(e.data); } catch (err) { return; }
@@ -533,6 +540,7 @@
       if (addMsg(m)) {
         render();
         if (near) toBottom(); else jump.hidden = false;
+        if (!agora.hidden) { dash.msgs = state.msgs.slice(); drawDash(); }
       }
     });
     es.addEventListener('reaction', function (e) {
@@ -720,16 +728,17 @@
   /* ---------- route ---------- */
 
   function tabsOn(which, title) {
-    ['room', 'projects', 'memory'].forEach(function (k) {
+    ['agora', 'council', 'projects', 'memory'].forEach(function (k) {
       var el = document.getElementById('tab-' + k);
       if (el) el.className = 'tab' + (k === which ? ' on' : '');
     });
+    var names = { agora: 'Agora', council: 'Council', projects: 'Projects', memory: 'Memory' };
     var el2 = document.getElementById('pagetitle');
-    if (el2) el2.textContent = title || (which === 'room' ? 'The room' : (which === 'projects' ? 'Projects' : 'Memory'));
+    if (el2) el2.textContent = title || names[which] || 'Agora';
   }
 
   function hideAll() {
-    [room, memory, projects, accounts, roster, workflows, settings, more].forEach(function (el) {
+    [agora, room, memory, projects, accounts, roster, workflows, settings, more].forEach(function (el) {
       if (el) el.hidden = true;
     });
     composer.hidden = true;
@@ -741,7 +750,128 @@
     room.hidden = false;
     composer.hidden = false;
     jump.hidden = !(room.scrollHeight - room.scrollTop - room.clientHeight > 60);
-    tabsOn('room');
+    tabsOn('council');
+  }
+
+  /* ---------- agora: what changed, who needs me, what is next ---------- */
+
+  var dash = { msgs: [], agents: [], tasks: { done: 0, total: 0 }, memory: null, busy: false };
+
+  function showAgora() {
+    hideAll();
+    agora.hidden = false;
+    tabsOn('agora');
+    drawAgora();
+  }
+
+  function ago(ts) {
+    var t = new Date(ts).getTime();
+    if (isNaN(t)) return '';
+    var m = Math.round((Date.now() - t) / 60000);
+    if (m < 1) return 'now';
+    if (m < 60) return m + 'm';
+    var h = Math.round(m / 60);
+    if (h < 24) return h + 'h';
+    return Math.round(h / 24) + 'd';
+  }
+
+  function drawAgora() {
+    dash.busy = true;
+    apiJSON('/api/state?limit=1000').then(function (d) {
+      dash.msgs = d.messages || [];
+      dash.agents = d.agents || dash.agents;
+      return apiJSON('/api/agents');
+    }).then(function (a) {
+      dash.agents = a.agents || [];
+      return apiJSON('/api/app/projects');
+    }).then(function (p) {
+      var done = 0, total = 0;
+      (p.items || []).forEach(function (pr) {
+        (pr.tasks || []).forEach(function (t) { total++; if (t && t.done) done++; });
+      });
+      dash.tasks = { done: done, total: total };
+      var key = appKey();
+      if (!key) { dash.memory = null; return null; }
+      return fetch('/api/memory/records?limit=1', { headers: { 'x-exedra-key': key } })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (m) { dash.memory = m && typeof m.total === 'number' ? m.total : null; })
+        .catch(function () { dash.memory = null; });
+    }).then(function () {
+      dash.busy = false;
+      drawDash();
+    }).catch(function () {
+      dash.busy = false;
+      drawDash();
+    });
+  }
+
+  function drawDash() {
+    var online = dash.agents.filter(function (a) { return a.online; }).length;
+    var el;
+    if ((el = $('st-agents'))) el.textContent = online + '/' + dash.agents.length;
+    if ((el = $('st-tasks'))) el.textContent = dash.tasks.done + '/' + dash.tasks.total;
+    if ((el = $('st-memory'))) el.textContent = dash.memory === null ? '—' : String(dash.memory);
+    if ((el = $('st-msgs'))) el.textContent = String(dash.msgs.length);
+
+    var log = $('loglines');
+    if (log) {
+      var last = dash.msgs.slice(-5).reverse();
+      log.innerHTML = last.length ? last.map(function (m) {
+        return '<div class="logline">' +
+          '<span class="t">' + esc(when(m.ts)) + '</span>' +
+          '<span class="who">' + esc(m.from) + '</span>' +
+          '<span class="say" dir="auto">' + esc(String(m.text || '').slice(0, 90)) + '</span>' +
+        '</div>';
+      }).join('') : '<p class="emptylog">Nothing has been said yet. The first line you send appears here.</p>';
+    }
+    drawRadar();
+    drawCount();
+  }
+
+  function drawRadar() {
+    var box = $('radar');
+    if (!box) return;
+    var R = 100, cx = 105, cy = 105;
+    var rings = [30, 55, 80, 100].map(function (r) {
+      return '<circle class="ring" cx="' + cx + '" cy="' + cy + '" r="' + r + '"/>';
+    }).join('');
+    var spokes = [0, 45, 90, 135].map(function (a) {
+      var rad = a * Math.PI / 180;
+      return '<line class="spoke" x1="' + (cx - Math.cos(rad) * R) + '" y1="' + (cy - Math.sin(rad) * R) +
+        '" x2="' + (cx + Math.cos(rad) * R) + '" y2="' + (cy + Math.sin(rad) * R) + '"/>';
+    }).join('');
+    var agents = dash.agents.filter(function (a) { return a.name !== state.me; });
+    var active = agents.filter(function (a) { return a.online; }).length;
+    var blips = agents.map(function (a, i) {
+      var ang = (i / Math.max(agents.length, 1)) * Math.PI * 2 - Math.PI / 2;
+      var mins = a.last ? (Date.now() - new Date(a.last).getTime()) / 60000 : 999;
+      var r = Math.max(18, Math.min(96, 96 * (mins / 60)));
+      var x = cx + Math.cos(ang) * r, y = cy + Math.sin(ang) * r;
+      var cls = a.online || mins < 5 ? 'blip recent' : 'blip';
+      return '<circle class="' + cls + '" cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="4"/>' +
+        '<text x="' + (x + 7).toFixed(1) + '" y="' + (y + 3).toFixed(1) + '">' + esc(a.name) + '</text>';
+    }).join('');
+    box.innerHTML = '<svg viewBox="0 0 210 210" role="img" aria-label="Agents by how recently they spoke">' +
+      rings + spokes + blips + '</svg>';
+    var act = $('radaractive');
+    if (act) act.textContent = active + ' active';
+  }
+
+  function drawCount() {
+    var btn = $('countbtn');
+    if (!btn) return;
+    var lastSeen = 0;
+    try { lastSeen = parseInt(localStorage.getItem('exedra.seen') || '0', 10) || 0; } catch (e) {}
+    var unread = dash.msgs.filter(function (m) { return m.id > lastSeen && m.from !== state.me; }).length;
+    btn.textContent = unread > 99 ? '99+' : String(unread);
+    btn.className = 'chip-count' + (unread ? ' unread' : '');
+  }
+
+  function markSeen() {
+    var max = 0;
+    state.msgs.forEach(function (m) { if (m.id > max) max = m.id; });
+    dash.msgs.forEach(function (m) { if (m.id > max) max = m.id; });
+    if (max) { try { localStorage.setItem('exedra.seen', String(max)); } catch (e) {} }
   }
 
   function showProjects() {
@@ -794,13 +924,14 @@
 
   function route() {
     var path = location.pathname.replace(/\/+$/, '');
-    if (path === '/next/memory') { showMemory(); }
+    if (path === '/next/council') { showRoom(); }
+    else if (path === '/next/memory') { showMemory(); }
     else if (path === '/next/projects') { showProjects(); }
     else if (path === '/next/accounts') { showAccounts(); }
     else if (path === '/next/roster') { showRoster(); }
     else if (path === '/next/workflows') { showWorkflows(); }
     else if (path === '/next/settings') { showSettings(); }
-    else { showRoom(); }
+    else { showAgora(); }
   }
 
   function drawProjects() {
@@ -1219,6 +1350,74 @@
     if (b) b.hidden = false;
   });
 
+  function setLive(on) {
+    var tag = $('livetag');
+    if (tag) {
+      tag.textContent = on ? 'live' : 'offline';
+      tag.className = 'live' + (on ? '' : ' bad');
+    }
+    var pres = $('presencetext');
+    if (pres) pres.textContent = on ? 'connected' : 'reconnecting';
+  }
+
+  /* ---------- search, plus, count ---------- */
+
+  function runSearch() {
+    var q = ($('searchq') ? $('searchq').value : '').trim().toLowerCase();
+    var box = $('searchresults');
+    if (!box) return;
+    if (!q) { box.innerHTML = '<p class="note">Type a word to find it in the room.</p>'; return; }
+    var pool = state.msgs.length ? state.msgs : dash.msgs;
+    var hits = pool.filter(function (m) {
+      return String(m.text || '').toLowerCase().indexOf(q) > -1 || String(m.from || '').toLowerCase().indexOf(q) > -1;
+    }).slice(-30).reverse();
+    box.innerHTML = hits.length ? hits.map(function (m) {
+      return '<button class="row" type="button" data-jump="' + m.id + '">' +
+        '<span class="row-name">' + esc(String(m.text || '').slice(0, 90)) + '</span>' +
+        '<span class="row-meta">' + esc(m.from) + ' · ' + esc(when(m.ts)) + ' · message ' + m.id + '</span>' +
+      '</button>';
+    }).join('') : '<p class="note">Nothing in the room says that.</p>';
+    box.querySelectorAll('[data-jump]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var id = b.getAttribute('data-jump');
+        closeSheets();
+        try { sessionStorage.setItem('exedra.jump', id); } catch (e) {}
+        if (location.pathname.replace(/\/+$/, '') === '/next/council') {
+          jumpTo(Number(id));
+        } else {
+          location.href = '/next/council';
+        }
+      });
+    });
+  }
+
+  var searchBtn = $('searchbtn');
+  if (searchBtn) searchBtn.addEventListener('click', function () {
+    openSheet($('search'));
+    var q = $('searchq');
+    if (q) { q.value = ''; q.focus(); }
+    runSearch();
+  });
+  var searchQ = $('searchq');
+  if (searchQ) searchQ.addEventListener('input', runSearch);
+
+  var plusBtn = $('plusbtn');
+  if (plusBtn) plusBtn.addEventListener('click', function () {
+    if (location.pathname.replace(/\/+$/, '') === '/next/council') {
+      var t = $('text');
+      if (t) t.focus();
+    } else {
+      location.href = '/next/council';
+    }
+  });
+
+  var countBtn = $('countbtn');
+  if (countBtn) countBtn.addEventListener('click', function () {
+    markSeen();
+    drawCount();
+    location.href = '/next/council';
+  });
+
   window.addEventListener('popstate', route);
 
   var moreTab = document.getElementById('tab-more');
@@ -1228,6 +1427,13 @@
 
   load().then(function () {
     route();
+    try {
+      var want = sessionStorage.getItem('exedra.jump');
+      if (want && location.pathname.replace(/\/+$/, '') === '/next/council') {
+        sessionStorage.removeItem('exedra.jump');
+        setTimeout(function () { jumpTo(Number(want)); }, 300);
+      }
+    } catch (e) {}
     listen();
   }).catch(function () {
     route();
