@@ -17,6 +17,8 @@
     sending: false,
     open: {},
     shown: PAGE,
+    lastRendered: 0,
+    lastDay: '',
     agents: []
   };
 
@@ -241,6 +243,8 @@
 
     feed.innerHTML = '';
     feed.appendChild(frag);
+    state.lastRendered = state.msgs.length ? Number(state.msgs[state.msgs.length - 1].id) : 0;
+    state.lastDay = state.msgs.length ? dayKey(state.msgs[state.msgs.length - 1].ts) : '';
 
     var txts = feed.querySelectorAll('.msg .bub');
     for (var t = 0; t < txts.length; t++) {
@@ -682,7 +686,16 @@
       try { m = JSON.parse(e.data); } catch (err) { return; }
       var near = atBottom();
       if (addMsg(m)) {
-        render();
+        // a new line at the end of the same day is appended, not re-rendered:
+        // rebuilding 300 rows for one message is what makes a room feel heavy
+        var canAppend = state.lastRendered && Number(m.id) > Number(state.lastRendered)
+          && dayKey(m.ts) === state.lastDay && state.shown >= state.msgs.length - 1;
+        if (canAppend) {
+          feed.appendChild(msgEl(m));
+          state.lastRendered = Number(m.id);
+        } else {
+          render();
+        }
         if (near) toBottom(); else { jump.hidden = false; jump.textContent = unreadCount() + ' new \u2193'; }
         chrome();
       }
