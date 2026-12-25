@@ -999,7 +999,8 @@
             '<span class="when">' + (t.done ? 'done' : 'open') + '</span></div>';
         }).join('');
         return '<div class="item"><div class="who">' +
-          '<div class="nm">' + esc(pr.name || pr.id) + (pr.owner ? ' <span class="tag">' + esc(pr.owner) + '</span>' : '') + '</div>' +
+          '<div class="nm">' + esc(pr.name || pr.id) +
+            (pr.owner && String(pr.owner).toLowerCase() !== 'any' ? ' <span class="tag">' + esc(pr.owner) + '</span>' : '') + '</div>' +
           '<div class="sub">' + done + '/' + tasks.length + ' tasks done' + (pr.goal ? ' · ' + esc(String(pr.goal).slice(0, 80)) : '') + '</div>' +
           (taskRows || '<p class="note">No tasks on this project yet.</p>') +
         '</div></div>';
@@ -1200,7 +1201,7 @@
         return '<div class="item"><div class="who">' +
           '<div class="nm">' + esc(a.name) +
             (a.name === me ? ' <span class="tag">you</span>' : '') +
-            (a.online ? ' <span class="tag on">online</span>' : '') +
+            (onLine(a) ? ' <span class="tag on">on the line</span>' : '') +
           '</div>' +
           '<div class="sub">' + (onLine(a) ? 'on the line · last heard ' + esc(ago(a.last)) : (a.last ? 'last heard ' + esc(ago(a.last)) : 'not heard yet')) + '</div>' +
         '</div></div>';
