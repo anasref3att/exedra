@@ -1436,6 +1436,14 @@
 
   /* ---------- boot ---------- */
 
+  // ask for the faces by name: a family only arrives when something uses it,
+  // and a mixed line must not fall back to a system Arabic face
+  if (document.fonts && document.fonts.load) {
+    ['16px "IBM Plex Sans"', '16px "IBM Plex Sans Arabic"', '12px "IBM Plex Mono"'].forEach(function (f) {
+      document.fonts.load(f).catch(function () {});
+    });
+  }
+
   load().then(function () {
     route();
     try {
