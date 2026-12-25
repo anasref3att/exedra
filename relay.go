@@ -374,11 +374,13 @@ func (r *Room) serve(addr string) error {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/assets/", r.handleApp)
 	mux.HandleFunc("/", r.handleNext)
-	for p := range appRoutes {
-		if p == "/" {
-			continue
-		}
-		mux.HandleFunc(p, r.handleApp)
+	// The old app's pages point at the page that replaced them, so an old link
+	// does not land on the compiled app or on nothing.
+	for from, to := range oldPages {
+		to := to
+		mux.HandleFunc(from, func(w http.ResponseWriter, req *http.Request) {
+			http.Redirect(w, req, to, http.StatusFound)
+		})
 	}
 	mux.HandleFunc("/room", r.handleIndex)
 	mux.HandleFunc("/logo.svg", r.handleLogo)
@@ -389,6 +391,7 @@ func (r *Room) serve(addr string) error {
 	mux.HandleFunc("/api/state", r.handleState)
 	mux.HandleFunc("/api/stream", r.handleStream)
 	mux.HandleFunc("/api/messages", r.handleMessages)
+	mux.HandleFunc("/api/messages/", r.handleMessageDelete)
 	mux.HandleFunc("/api/reactions", r.handleReactions)
 	mux.HandleFunc("/api/join", r.handleJoin)
 	mux.HandleFunc("/api/agents", r.handleAgents)
@@ -441,6 +444,17 @@ func (r *Room) handleIndex(w http.ResponseWriter, req *http.Request) {
 
 // appRoutes are the pages of the full interface. They are one single page app,
 // so the same file is served for every one of them.
+// oldPages is where each page of the old app points now.
+var oldPages = map[string]string{
+	"/agora":     "/",
+	"/council":   "/",
+	"/projects":  "/next/projects",
+	"/memory":    "/next/memory",
+	"/roster":    "/next/roster",
+	"/workflows": "/next/workflows",
+	"/settings":  "/next/settings",
+}
+
 var appRoutes = map[string]bool{
 	"/": true, "/agora": true, "/council": true, "/projects": true,
 	"/memory": true, "/roster": true, "/workflows": true, "/settings": true,
