@@ -30,26 +30,37 @@
       return '<a href="' + u + '" target="_blank" rel="noopener noreferrer">' + u + '</a>' + trail;
     });
   }
-  // 24-hour, the only clock in the transcript
+  // 24-hour in the room's own timezone, so every device reads the same clock
+  var ROOM_TZ = 'Africa/Cairo';
+  var clockFmt = null, dayFmt = null;
+  try {
+    clockFmt = new Intl.DateTimeFormat('en-GB', { timeZone: ROOM_TZ, hour: '2-digit', minute: '2-digit', hour12: false });
+    dayFmt = new Intl.DateTimeFormat('en-CA', { timeZone: ROOM_TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
+  } catch (e) {}
+
   function when(ts) {
     var d = new Date(ts);
     if (isNaN(d)) return '';
+    if (clockFmt) return clockFmt.format(d);
     var h = d.getHours(), m = d.getMinutes();
     return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m;
   }
   function dayKey(ts) {
     var d = new Date(ts);
     if (isNaN(d)) return '';
+    if (dayFmt) return dayFmt.format(d);
     return d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate();
   }
   function dayLabel(ts) {
-    var d = new Date(ts), now = new Date();
-    var a = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    var b = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-    var days = Math.round((a - b) / 86400000);
-    if (days === 0) return 'today';
-    if (days === 1) return 'yesterday';
-    return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+    var d = new Date(ts);
+    if (isNaN(d)) return '';
+    var today = dayKey(new Date().toISOString());
+    var key = dayKey(ts);
+    if (key === today) return 'today';
+    // yesterday in the room's timezone, not the device's
+    var y = new Date(Date.now() - 86400000).toISOString();
+    if (key === dayKey(y)) return 'yesterday';
+    return d.toLocaleDateString('en-GB', { timeZone: ROOM_TZ, day: 'numeric', month: 'short', year: 'numeric' });
   }
 
   var feed = $('feed');
@@ -97,8 +108,8 @@
     var p = state.byId[id];
     var snippet = p ? String(p.text || '').replace(/\s+/g, ' ').slice(0, 90) : 'the message this answers';
     var who = p ? p.from : '';
-    return '<a class="qline" href="#m' + esc(id) + '" dir="auto" data-goto="' + esc(id) + '"><b>' +
-      esc(who) + '</b> ' + esc(snippet) + '</a>';
+    return '<a class="qline q" href="#m' + esc(id) + '" dir="auto" data-goto="' + esc(id) + '">' +
+      '\u21b3 <bdi>' + esc(who) + '</bdi> ' + esc(snippet) + '</a>';
   }
 
   function jumpTo(id) {
@@ -127,7 +138,8 @@
     el.id = 'm' + m.id;
 
     el.innerHTML =
-      '<div class="g" dir="ltr">' + esc(mine ? 'you' : handleOf(m.from)) +
+      '<div class="g" dir="ltr">' +
+        '<bdi>' + esc(mine ? 'you' : handleOf(m.from)) + '</bdi>' +
         '<span class="t">' + esc(when(m.ts)) + '</span>' +
       '</div>' +
       '<div class="b">' +
