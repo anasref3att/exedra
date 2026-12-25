@@ -827,12 +827,7 @@
     var el;
     // what arrived for him since the last time he wrote: that is the only count
     // that changes what he does next
-    var lastMine = 0;
-    dash.msgs.forEach(function (m) { if (m.from === state.me && m.id > lastMine) lastMine = m.id; });
-    var waiting = dash.msgs.filter(function (m) {
-      return m.id > lastMine && m.to === state.me && m.from !== state.me;
-    }).length;
-    if ((el = $('st-waiting'))) el.textContent = String(waiting);
+    if ((el = $('st-waiting'))) el.textContent = String(sinceHeSpoke());
     if ((el = $('st-tasks'))) el.textContent = String(dash.tasks.total - dash.tasks.done);
     if ((el = $('st-memory'))) el.textContent = dash.memory === null ? '—' : String(dash.memory);
     if ((el = $('st-msgs'))) el.textContent = String(dash.msgs.length);
@@ -871,8 +866,9 @@
     var list = $('presencelist');
     if (list) {
       list.innerHTML = agents.length ? agents.map(function (a) {
+        var seen = ago(a.last);
         return '<div class="presence-row"><span class="who">' + esc(a.name) + '</span>' +
-          '<span class="when">' + esc(ago(a.last)) + ' ago</span></div>';
+          '<span class="when">' + esc(seen) + (seen === 'now' ? '' : ' ago') + '</span></div>';
       }).join('') : '<p class="presence-empty">Nobody has spoken in the last ten minutes. The room is quiet, not broken.</p>';
     }
     if (!agents.length) {
@@ -892,22 +888,23 @@
       rings + spokes + blips + '</svg>';
   }
 
+  // The chip and the first number are the same fact: what came in for him since
+  // the last time he wrote.
+  function sinceHeSpoke() {
+    var pool = dash.msgs.length ? dash.msgs : state.msgs;
+    var lastMine = 0;
+    pool.forEach(function (m) { if (m.from === state.me && m.id > lastMine) lastMine = m.id; });
+    return pool.filter(function (m) {
+      return m.id > lastMine && m.to === state.me && m.from !== state.me;
+    }).length;
+  }
+
   function drawCount() {
     var btn = $('countbtn');
     if (!btn) return;
-    var lastSeen = 0, stored = null;
-    try { stored = localStorage.getItem('exedra.seen'); } catch (e) {}
-    if (stored === null) {
-      // the first visit is not 296 unread messages: it starts from what is here
-      var max0 = 0;
-      dash.msgs.forEach(function (m) { if (m.id > max0) max0 = m.id; });
-      try { localStorage.setItem('exedra.seen', String(max0)); } catch (e) {}
-      stored = String(max0);
-    }
-    lastSeen = parseInt(stored, 10) || 0;
-    var unread = dash.msgs.filter(function (m) { return m.id > lastSeen && m.from !== state.me; }).length;
-    btn.textContent = unread > 99 ? '99+' : String(unread);
-    btn.className = 'chip-count' + (unread ? ' unread' : '');
+    var n = sinceHeSpoke();
+    btn.textContent = n > 99 ? '99+' : String(n);
+    btn.className = 'chip-count' + (n ? ' unread' : '');
   }
 
   function markSeen() {
