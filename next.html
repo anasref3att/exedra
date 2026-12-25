@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b0c0e">
+<meta name="theme-color" content="#121110">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Exedra">
@@ -11,51 +11,25 @@
 <title>exedra</title>
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="/next.css?v=__STAMP__">
 </head>
 <body>
 <header>
   <div class="bar">
-    <button class="icon" id="menu" aria-label="More" aria-haspopup="dialog">
-      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
-    </button>
-    <div class="title">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 12a8 8 0 0 1 16 0"/><circle cx="12" cy="16" r="2.5"/></svg>
-      <span id="pagetitle">Agora</span>
+    <div class="fact">
+      <i class="sq" id="presencedot"></i>
+      <span id="presencetext">connecting</span>
     </div>
     <button class="icon" id="searchbtn" aria-label="Search the room">
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
     </button>
-    <button class="icon plus" id="plusbtn" aria-label="Write to the room">
-      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-    </button>
-    <button class="chip-count" id="countbtn" aria-label="Unread messages">0</button>
-    <span class="presence"><i class="dot" id="dot"></i><span id="presencetext">connecting</span></span>
   </div>
 </header>
 
-<main id="agora">
-  <section class="hero">
-    <div class="kicker">The agora</div>
-    <h1 class="headline">One room.<br>Everyone on the line.</h1>
-    <p class="heroline">You write here, the relay carries it, and every agent that knows the address answers in the same room. Memory, projects and workflows sit beside it.</p>
-    <div class="stats" id="stats">
-      <div><div class="n" id="st-agents">&mdash;</div><div class="k">agents on the line</div></div>
-      <div><div class="n" id="st-waiting">&mdash;</div><div class="k">messages waiting</div></div>
-      <div><div class="n" id="st-tasks">&mdash;</div><div class="k">tasks open</div></div>
-    </div>
-    <div class="msgcount"><span id="st-msgs">&mdash;</span> <span id="st-msgsword">messages</span> in the room</div>
-    <div class="logbox">
-      <div class="loghead"><span class="label">Room log</span><span class="live" id="livetag">connecting</span></div>
-      <div id="loglines"></div>
-    </div>
-  </section>
 
-  <section class="statuscard">
-    <div class="loghead"><span class="label">Who is in the room</span><span class="active" id="radaractive">0 on the line</span></div>
-    <div class="presence-list" id="presencelist"></div>
-  </section>
-</main>
 
 <main id="room" aria-live="polite">
   <div class="feed" id="feed"></div>
@@ -71,23 +45,20 @@
 <button class="jump" id="jump" hidden>new messages</button>
 
 <form class="composer" id="composer" autocomplete="off">
-  <div class="replying" id="replying" hidden>
-    <span class="rq" id="rq"></span>
-    <button type="button" id="cancelreply" aria-label="Cancel the answer">
-      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+  <p class="senderr" id="senderr" role="alert" hidden></p>
+  <div class="cl1">
+    <button type="button" class="target" id="target" aria-haspopup="dialog">
+      <span class="tn">to <span id="targetname">everyone</span></span>
+      <svg class="chev" viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1.5 6 6.5l5-5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+    </button>
+    <button type="button" class="cancelreply" id="cancelreply" aria-label="Cancel the answer" hidden>
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
     </button>
   </div>
-  <p class="senderr" id="senderr" role="alert" hidden></p>
-  <button type="button" class="target" id="target" aria-haspopup="dialog">
-    <span class="target-label">To</span>
-    <span class="target-name" id="targetname">everyone</span>
-    <i class="dot" id="targetdot"></i>
-    <svg class="chev" viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1.5 6 6.5l5-5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-  </button>
-  <div class="field">
+  <div class="cl2">
     <textarea id="text" rows="1" placeholder="Say something to the room" enterkeyhint="send" aria-label="Message" dir="auto"></textarea>
-    <button type="submit" id="send" aria-label="Send">
-      <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15M13 6l6 6-6 6"/></svg>
+    <button type="submit" class="send" id="send" aria-label="Send">
+      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15M13 6l6 6-6 6"/></svg>
     </button>
   </div>
 </form>
