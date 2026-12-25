@@ -1102,10 +1102,7 @@
     hideAll();
     accounts.hidden = false;
     tabsOn('none', 'Accounts');
-    acct.name = acct.name || 'human';
-    acct.key = acct.key || keyStore(acct.name);
     drawAccounts();
-    if (acct.key) openAccounts();
   }
 
   function showRoster() {
@@ -1510,8 +1507,6 @@
       keySave(name, '');
       mem.key = '';
       mem.connected = false;
-      acct.key = '';
-      acct.loaded = false;
       drawSettings();
     });
     var install = $('sinstall');
