@@ -366,3 +366,8 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 #agora .presence-row .when { font: 11px/16px var(--mono); color: var(--faint); font-variant-numeric: tabular-nums; }
 #agora .presence-empty { padding: 12px 2px; font-size: 13px; color: var(--faint); }
 #agora .radar { width: 190px; height: 190px; }
+
+/* workflows: a step is a real thing you add, and Run only exists when there is something to send */
+#workflows .stepform { margin-top: 12px; }
+#workflows select { width: 100%; padding: 12px 13px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); color: var(--ink); font: 15px/1.4 var(--sans); }
+.btn[disabled] { opacity: 0.45; }
