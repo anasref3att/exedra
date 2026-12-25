@@ -117,7 +117,10 @@
 
   function msgEl(m) {
     var mine = String(m.from).toLowerCase() === String(state.me).toLowerCase();
-    var toMe = !mine && String(m.to || '').toLowerCase() === String(state.me).toLowerCase();
+    // the mark means: addressed to him, and still unanswered
+    var answered = state.msgs.some(function (x) { return Number(x.reply_to) === Number(m.id); });
+    var toMe = !mine && !answered && String(m.to || '').toLowerCase() === String(state.me).toLowerCase();
+    var arabic = /[\u0600-\u06FF]/.test(String(m.text || ''));
     var el = document.createElement('article');
     el.className = 'm' + (mine ? ' mine' : '') + (toMe ? ' tome' : '');
     el.dataset.id = m.id;
@@ -129,7 +132,7 @@
       '</div>' +
       '<div class="b">' +
         (m.reply_to ? quoteOf(m) : '') +
-        '<div class="txt" dir="auto">' + linkify(m.text) + '</div>' +
+        '<div class="txt' + (arabic ? ' ar' : '') + '" dir="auto">' + linkify(m.text) + '</div>' +
       '</div>';
 
     var q = el.querySelector('[data-goto]');
