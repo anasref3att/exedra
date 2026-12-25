@@ -569,3 +569,6 @@ header {
 header .bar { height: 44px; }
 .composer { position: relative; z-index: 10; background: var(--canvas); }
 nav.tabs { position: relative; z-index: 10; }
+/* the old sheet gave the bar a top margin; inside a 44px header it pushed the
+   bar past the header's own edge */
+header .bar { margin: 0; height: 44px; }
