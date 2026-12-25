@@ -408,23 +408,32 @@
   var sheetList = $('sheetlist');
   var nav = $('nav');
   var opener = null;
+  // whichever sheet was opened last: the picker, the menu, or search. Closing
+  // has to close that one, or a sheet with no close of its own hangs there.
+  var openEl = null;
 
   function openSheet(el) {
+    if (openEl && openEl !== el) openEl.hidden = true;
     opener = document.activeElement;
+    openEl = el;
     el.hidden = false;
     var first = el.querySelector('button, a, [tabindex]');
     if (first) first.focus();
     document.addEventListener('keydown', sheetKeys, true);
   }
   function closeSheets() {
+    if (openEl) openEl.hidden = true;
+    openEl = null;
     sheet.hidden = true;
     nav.hidden = true;
+    var search = $('search');
+    if (search) search.hidden = true;
     document.removeEventListener('keydown', sheetKeys, true);
     if (opener && opener.focus) opener.focus();
     opener = null;
   }
   function sheetKeys(e) {
-    var open = sheet.hidden ? (nav.hidden ? null : nav) : sheet;
+    var open = (openEl && !openEl.hidden) ? openEl : (sheet.hidden ? (nav.hidden ? null : nav) : sheet);
     if (!open) return;
     if (e.key === 'Escape') { e.preventDefault(); closeSheets(); return; }
     if (e.key !== 'Tab') return;
@@ -562,6 +571,10 @@
       try {
         var d = JSON.parse(e.data);
         state.agents = d.agents || state.agents;
+        // the hero and the presence list read their own copy; without this a
+        // name that joins while the room is open never appears
+        dash.agents = state.agents;
+        if (!agora.hidden) drawDash();
       } catch (err) {}
     });
   }
@@ -1504,21 +1517,21 @@
 
   /* ---------- search, plus, count ---------- */
 
-  function runSearch() {
-    var q = ($('searchq') ? $('searchq').value : '').trim().toLowerCase();
-    var box = $('searchresults');
-    if (!box) return;
-    if (!q) { box.innerHTML = '<p class="note">Type a word to find it in the room.</p>'; return; }
-    var pool = state.msgs.length ? state.msgs : dash.msgs;
-    var hits = pool.filter(function (m) {
+  function searchHits(q, pool) {
+    return pool.filter(function (m) {
       return String(m.text || '').toLowerCase().indexOf(q) > -1 || String(m.from || '').toLowerCase().indexOf(q) > -1;
     }).slice(-30).reverse();
+  }
+
+  function drawHits(q, hits, whole) {
+    var box = $('searchresults');
+    if (!box) return;
     box.innerHTML = hits.length ? hits.map(function (m) {
       return '<button class="row" type="button" data-jump="' + m.id + '">' +
-        '<span class="row-name">' + esc(String(m.text || '').slice(0, 90)) + '</span>' +
+        '<span class="row-name" dir="auto">' + esc(String(m.text || '').slice(0, 140)) + '</span>' +
         '<span class="row-meta">' + esc(m.from) + ' · ' + esc(when(m.ts)) + ' · message ' + m.id + '</span>' +
       '</button>';
-    }).join('') : '<p class="note">Nothing in the room says that.</p>';
+    }).join('') + (whole ? '' : '<p class="note">Searching the whole room…</p>') : (whole ? '<p class="note">Nothing in the room says that.</p>' : '<p class="note">Searching the whole room…</p>');
     box.querySelectorAll('[data-jump]').forEach(function (b) {
       b.addEventListener('click', function () {
         var id = b.getAttribute('data-jump');
@@ -1531,6 +1544,28 @@
         }
       });
     });
+  }
+
+  function runSearch() {
+    var q = ($('searchq') ? $('searchq').value : '').trim().toLowerCase();
+    if (!q) {
+      var box = $('searchresults');
+      if (box) box.innerHTML = '<p class="note">Type a word to find it in the room.</p>';
+      return;
+    }
+    // what this page already holds answers at once; the relay answers for the
+    // whole room, which is what the sheet says it searches
+    var pool = state.msgs.length ? state.msgs : dash.msgs;
+    drawHits(q, searchHits(q, pool), false);
+    fetch('/api/state?limit=2000', { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d || !d.messages) { drawHits(q, searchHits(q, pool), true); return; }
+        var now = ($('searchq') ? $('searchq').value : '').trim().toLowerCase();
+        if (now !== q) return; // he typed on; that run answers
+        drawHits(q, searchHits(q, d.messages), true);
+      })
+      .catch(function () { drawHits(q, searchHits(q, pool), true); });
   }
 
   var searchBtn = $('searchbtn');
