@@ -315,7 +315,7 @@
     var label = state.target === 'all' ? 'everyone' : state.target;
     targetName.textContent = label;
     var on = state.agents.some(function (a) {
-      return String(a.name).toLowerCase() === String(state.target).toLowerCase() && a.online;
+      return String(a.name).toLowerCase() === String(state.target).toLowerCase() && onLine(a);
     });
     targetDot.className = 'dot' + (on ? ' on' : '');
     textEl.placeholder = state.target === 'all' ? 'Say something to everyone' : 'Write to ' + label;
@@ -454,8 +454,8 @@
 
     state.agents.forEach(function (a) {
       var name = a.name;
-      var on = !!a.online;
-      var last = a.last_seen ? 'last seen ' + when(a.last_seen) : (on ? 'on the line' : 'off the line');
+      var on = onLine(a);
+      var last = a.last ? 'last heard ' + ago(a.last) + ' ago' : 'not heard yet';
       var row = document.createElement('button');
       row.type = 'button';
       row.className = 'row pick' + (String(state.target).toLowerCase() === String(name).toLowerCase() ? ' current' : '');
@@ -542,9 +542,9 @@
         if (near) toBottom(); else jump.hidden = false;
         if (!agora.hidden) {
           dash.msgs = state.msgs.slice();
-          // one more line in the room: the total moves with it, then the
-          // next read of the relay corrects it if anything else changed
-          dash.total = (typeof dash.total === 'number') ? dash.total + 1 : dash.msgs.length;
+          // the relay is the one that knows how many lines it holds; a stream
+          // that replays the room on connect must not be counted by hand
+          refreshTotal();
           drawDash();
         }
       }
@@ -691,6 +691,9 @@
     });
     $('mnew').addEventListener('click', function () {
       $('mnewform').hidden = false;
+      // Save is the action now, so it is the only one wearing the accent
+      var nb = $('mnew');
+      if (nb) nb.className = 'btn quiet';
       $('ntitle').focus();
     });
     $('nsave').addEventListener('click', saveRecord);
@@ -873,6 +876,20 @@
     drawCount();
   }
 
+  // the room's total, asked for on its own so a new line moves the number
+  // without the page having to guess what it has already counted
+  function refreshTotal() {
+    fetch('/api/state?limit=1', { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d || typeof d.count !== 'number') return;
+        dash.total = d.count;
+        var el = $('st-msgs');
+        if (el) el.textContent = String(d.count);
+      })
+      .catch(function () {});
+  }
+
   function drawPresence() {
     if (dash.failed) {
       var box0 = $('presencelist');
@@ -916,7 +933,9 @@
     var pool = dash.msgs.length ? dash.msgs : state.msgs;
     var from = lastRead();
     return pool.filter(function (m) {
-      return m.id > from && m.to === state.me && m.from !== state.me;
+      // a line to the room is a line to him: he reads it in the same log
+      var toHim = !m.to || m.to === 'all' || m.to === state.me;
+      return m.id > from && toHim && m.from !== state.me;
     }).length;
   }
 
@@ -1067,7 +1086,7 @@
           '<input id="aname" autocomplete="username" autocapitalize="none" spellcheck="false">' +
           '<label for="akey">Memory key</label>' +
           '<input id="akey" type="password" autocomplete="off" spellcheck="false">' +
-          '<button class="btn primary" id="aopen" type="button">Open the keys</button>' +
+          '<button class="btn quiet" id="aopen" type="button">Open the keys</button>' +
         '</div>' +
         '<p class="note" id="anote" hidden></p>' +
         '<div id="alist"></div>' +
@@ -1345,13 +1364,15 @@
             '<input class="steptext" spellcheck="false" placeholder="Read the relay README and name one thing that is wrong">' +
             '<button class="btn quiet" type="button" data-addstep="' + esc(w.id) + '">Add a step</button>' +
           '</div>' +
-          '<div class="rowacts"><button class="btn primary" type="button" data-run="' + esc(w.id) + '"' + (steps.length ? '' : ' disabled') + '>' +
+          '<div class="rowacts"><button class="btn ' + (steps.length ? 'primary' : 'quiet') + '" type="button" data-run="' + esc(w.id) + '"' + (steps.length ? '' : ' disabled') + '>' +
             (steps.length ? 'Run' : 'Run (no steps)') + '</button></div>' +
           '<div id="run-' + esc(w.id) + '"></div>' +
         '</div></div>';
       }).join('');
       var box = $('wlist');
       if (!box) return;
+      var create = $('wcreate');
+      if (create) create.className = items.length ? 'btn quiet' : 'btn primary';
       box.innerHTML =
         '<div class="bar"><span class="count">' + items.length + ' workflow' + (items.length === 1 ? '' : 's') + '</span></div>' +
         (rows || '<p class="note">No workflows yet. A workflow is a chain: research, critique, build, tick a task, save the outcome.</p>');
