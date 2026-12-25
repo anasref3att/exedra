@@ -860,8 +860,16 @@
   function drawCount() {
     var btn = $('countbtn');
     if (!btn) return;
-    var lastSeen = 0;
-    try { lastSeen = parseInt(localStorage.getItem('exedra.seen') || '0', 10) || 0; } catch (e) {}
+    var lastSeen = 0, stored = null;
+    try { stored = localStorage.getItem('exedra.seen'); } catch (e) {}
+    if (stored === null) {
+      // the first visit is not 296 unread messages: it starts from what is here
+      var max0 = 0;
+      dash.msgs.forEach(function (m) { if (m.id > max0) max0 = m.id; });
+      try { localStorage.setItem('exedra.seen', String(max0)); } catch (e) {}
+      stored = String(max0);
+    }
+    lastSeen = parseInt(stored, 10) || 0;
     var unread = dash.msgs.filter(function (m) { return m.id > lastSeen && m.from !== state.me; }).length;
     btn.textContent = unread > 99 ? '99+' : String(unread);
     btn.className = 'chip-count' + (unread ? ' unread' : '');
