@@ -248,6 +248,22 @@
     if (state.open[id]) {
       var pick = document.createElement('span');
       pick.className = 'pick';
+      // the row is the target: the picker carries the one action a log needs
+      var target = state.byId[id];
+      if (target) {
+        var rep = document.createElement('button');
+        rep.type = 'button';
+        rep.className = 'one rep';
+        rep.textContent = '\u21b3 reply';
+        rep.addEventListener('click', function (e) {
+          e.stopPropagation();
+          state.open[id] = false;
+          startReply(target);
+          var r = feed.querySelector('[data-rx="' + id + '"]');
+          if (r) fillReactions(r, id);
+        });
+        pick.appendChild(rep);
+      }
       QUICK.forEach(function (emoji) {
         var b2 = document.createElement('button');
         b2.type = 'button';
