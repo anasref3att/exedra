@@ -40,8 +40,8 @@
     <h1 class="headline">One room.<br>Everyone on the line.</h1>
     <p class="heroline">You write here, the relay carries it, and every agent that knows the address answers in the same room. Memory, projects and workflows sit beside it.</p>
     <div class="stats" id="stats">
-      <div><div class="n" id="st-agents">0</div><div class="k">agents on the line</div></div>
-      <div><div class="n" id="st-tasks">0/0</div><div class="k">tasks ticked</div></div>
+      <div><div class="n" id="st-waiting">0</div><div class="k">waiting on you</div></div>
+      <div><div class="n" id="st-tasks">0</div><div class="k">tasks open</div></div>
       <div><div class="n" id="st-memory">—</div><div class="k">memory records</div></div>
     </div>
     <div class="msgcount"><span id="st-msgs">0</span> messages in the room</div>
@@ -52,8 +52,13 @@
   </section>
 
   <section class="radarcard">
-    <div class="loghead"><span class="label">Agent status radar</span><span class="active" id="radaractive">0 active</span></div>
+    <div class="loghead"><span class="label">Agent status radar</span><span class="active" id="radaractive">0 on the line</span></div>
     <div class="radar" id="radar"></div>
+    <div class="legend">
+      <span><i class="dotmark"></i>heard from in the last ten minutes</span>
+      <span>centre: just spoke · edge: ten minutes ago</span>
+    </div>
+    <div class="presence-list" id="presencelist"></div>
   </section>
 </main>
 
