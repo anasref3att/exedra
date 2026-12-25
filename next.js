@@ -621,6 +621,7 @@
     sheetList.innerHTML = '';
     var everyone = document.createElement('button');
     everyone.type = 'button';
+    everyone.dir = 'auto';
     everyone.className = 'row pick' + (state.target === 'all' ? ' current' : '');
     everyone.innerHTML =
       '<span class="av">✳</span>' +
@@ -636,6 +637,7 @@
       var last = a.last ? 'last heard ' + ago(a.last) + ' ago' : 'not heard yet';
       var row = document.createElement('button');
       row.type = 'button';
+      row.dir = 'auto';
       row.className = 'row pick' + (String(state.target).toLowerCase() === String(name).toLowerCase() ? ' current' : '');
       row.innerHTML =
         '<span class="av">' + esc(String(name).slice(0, 2)) + '</span>' +
@@ -1104,7 +1106,7 @@
         var list = d.accounts || [];
         box.innerHTML = list.map(function (a) {
           var isMe = String(a.name).toLowerCase() === String(d.me || '').toLowerCase();
-          return '<div class="row" data-acct="' + esc(a.name) + '">' +
+          return '<div class="row" dir="auto" data-acct="' + esc(a.name) + '">' +
             '<span class="av">' + markOf(a.name) + '</span>' +
             '<span class="row-main"><span class="row-name">' + esc(a.name) + (isMe ? ' <span class="tag">you</span>' : '') + '</span>' +
               '<span class="row-meta">' + (a.messages || 0) + ' messages \u00b7 ' + (a.records || 0) + ' records' +
@@ -1252,7 +1254,7 @@
 
   function agentRow(a, withAdd) {
     var on = onLine(a);
-    return '<button class="row" type="button" data-open="' + esc(a.name) + '">' +
+    return '<button class="row" type="button" dir="auto" data-open="' + esc(a.name) + '">' +
       '<span class="av">' + markOf(a.name) + '</span>' +
       '<span class="row-main"><span class="row-name">' + esc(a.name) + '</span>' +
         '<span class="row-meta">' + (a.runs || 'the relay') + ' \u00b7 1 group</span></span>' +
@@ -1323,10 +1325,10 @@
         var ts = pr.tasks || [];
         var dn = ts.filter(function (t) { return t && t.done; }).length;
         var taskRows = ts.map(function (t) {
-          return '<div class="row"><span class="box' + (t.done ? ' done' : '') + '"></span>' +
+          return '<div class="row" dir="auto"><span class="box' + (t.done ? ' done' : '') + '"></span>' +
             '<span class="row-main"><span class="row-name" dir="auto">' + esc(String(t.title || t.text || t.id || 'task')) + '</span></span></div>';
         }).join('');
-        return '<div class="proj"><div class="row"><span class="row-main">' +
+        return '<div class="proj"><div class="row" dir="auto"><span class="row-main">' +
             '<span class="row-name" dir="auto">' + esc(pr.name || pr.id) + '</span>' +
             '<span class="row-meta">' + (pr.owner && String(pr.owner).toLowerCase() !== 'any' ? '@' + esc(pr.owner) + ' \u00b7 ' : '') + dn + '/' + ts.length + ' tasks' +
               (pr.goal ? ' \u00b7 <span dir="auto">' + esc(String(pr.goal)) + '</span>' : '') + '</span></span></div>' +
@@ -1580,7 +1582,7 @@
     var box = $('searchresults');
     if (!box) return;
     box.innerHTML = hits.length ? hits.map(function (m) {
-      return '<button class="row" type="button" data-jump="' + m.id + '">' +
+      return '<button class="row" type="button" dir="auto" data-jump="' + m.id + '">' +
         '<span class="row-name" dir="auto">' + esc(String(m.text || '').slice(0, 140)) + '</span>' +
         '<span class="row-meta">' + esc(m.from) + ' · ' + esc(when(m.ts)) + ' · message ' + m.id + '</span>' +
       '</button>';
