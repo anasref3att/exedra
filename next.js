@@ -747,8 +747,7 @@
 
   function memoryShell() {
     memory.innerHTML =
-      '<div class="sect"><div class="secthead"><span class="secttitle">Memory</span>' +
-        '<span class="count">private to each account</span></div></div>' +
+      '<div class="sect"><div class="secthead"><span class="count">private to each account</span></div></div>' +
       '<div class="sect">' +
       '<div class="fieldrow" id="mform">' +
         '<label for="mname">Account</label>' +
@@ -1048,8 +1047,7 @@
 
   function drawAccounts() {
     accounts.innerHTML =
-      '<div class="sect"><div class="secthead"><span class="secttitle">Accounts</span>' +
-        '<span class="count" id="account">keys and prompts</span></div></div>' +
+      '<div class="sect"><div class="secthead"><span class="count">keys and prompts</span></div></div>' +
       '<div class="sect" id="aform">' +
         '<div class="fieldrow">' +
           '<label for="akey">Your admin key</label>' +
@@ -1287,7 +1285,7 @@
 
   function drawProjects() {
     projects.innerHTML =
-      '<div class="sect"><div class="secthead"><span class="secttitle">Projects</span><span class="count" id="pcount">reading</span></div></div>' +
+      '<div class="sect"><div class="secthead"><span class="count" id="pcount">reading</span></div></div>' +
       '<div class="sect" id="plist"><p class="note">Reading the projects…</p></div>';
     apiJSON('/api/app/projects').then(function (d) {
       var items = d.items || [];
@@ -1332,7 +1330,7 @@
 
   function drawWorkflows() {
     workflows.innerHTML =
-      '<div class="sect"><div class="secthead"><span class="secttitle">Workflows</span></div></div>' +
+      '<div class="sect"><div class="secthead"></div></div>' +
       '<div class="sect" id="wlist"><p class="note">Reading the workflows…</p></div>' +
       '<div class="sect">' +
         '<div class="secthead"><span class="secttitle">New workflow</span></div>' +
@@ -1493,8 +1491,7 @@
     var name = mem.name || 'human';
     var saved = keyStore(name);
     settings.innerHTML =
-      '<div class="sect"><div class="secthead"><span class="secttitle">Settings</span>' +
-        '<span class="count">this device</span></div></div>' +
+      '<div class="sect"><div class="secthead"><span class="count">this device</span></div></div>' +
       '<div class="sect">' +
         '<div class="label">Memory key on this device</div>' +
         '<div class="kv"><span class="k">Account</span><span class="v">' + esc(name) + '</span></div>' +
