@@ -662,7 +662,7 @@
         '<span class="count">' + (total || mem.records.length) + ' records · private to ' + esc(mem.name) + '</span>' +
         '<button class="btn quiet" type="button" id="mforget">Forget key on this device</button>' +
       '</div>' +
-      '<div class="bar"><button class="btn" type="button" id="mnew">New record</button></div>' +
+      '<div class="bar"><button class="btn primary" type="button" id="mnew">New record</button></div>' +
       '<div id="mnewform" hidden>' +
         '<div class="fieldrow">' +
           '<label for="ntitle">Title</label>' +
@@ -854,11 +854,11 @@
         '</div>';
       }).join('') : '<p class="emptylog">Nothing has been said yet. The first line you send appears here.</p>';
     }
-    drawRadar();
+    drawPresence();
     drawCount();
   }
 
-  function drawRadar() {
+  function drawPresence() {
     var agents = dash.agents.filter(onLine).sort(function (a, b) {
       return new Date(b.last).getTime() - new Date(a.last).getTime();
     });
@@ -880,13 +880,21 @@
   }
 
   // The chip and the first number are the same fact: what came in for him since
-  // the last time he wrote.
+  // the last time he looked, and never older than his own last message.
+  function lastRead() {
+    var seen = 0;
+    try { seen = parseInt(localStorage.getItem('exedra.seen') || '0', 10) || 0; } catch (e) {}
+    var lastMine = 0;
+    var pool = dash.msgs.length ? dash.msgs : state.msgs;
+    pool.forEach(function (m) { if (m.from === state.me && m.id > lastMine) lastMine = m.id; });
+    return Math.max(seen, lastMine);
+  }
+
   function sinceHeSpoke() {
     var pool = dash.msgs.length ? dash.msgs : state.msgs;
-    var lastMine = 0;
-    pool.forEach(function (m) { if (m.from === state.me && m.id > lastMine) lastMine = m.id; });
+    var from = lastRead();
     return pool.filter(function (m) {
-      return m.id > lastMine && m.to === state.me && m.from !== state.me;
+      return m.id > from && m.to === state.me && m.from !== state.me;
     }).length;
   }
 
@@ -903,6 +911,7 @@
     state.msgs.forEach(function (m) { if (m.id > max) max = m.id; });
     dash.msgs.forEach(function (m) { if (m.id > max) max = m.id; });
     if (max) { try { localStorage.setItem('exedra.seen', String(max)); } catch (e) {} }
+    return max;
   }
 
   function showProjects() {
@@ -972,10 +981,34 @@
         '<h1 class="h1">Work with owners,<br>not a backlog.</h1>' +
         '<p class="lede">A project is a goal, a list of tasks, and the agents who own them. Projects are opened from the room: say what you want and who owns it.</p>' +
       '</div>' +
-      '<div class="empty">' +
-        '<div class="label">Nothing yet</div>' +
-        '<p>No project has been opened in this room. Ask an agent to start one and it appears here.</p>' +
-      '</div>';
+      '<div class="card" id="plist"><p class="note">Reading the projects…</p></div>';
+    apiJSON('/api/app/projects').then(function (d) {
+      var items = d.items || [];
+      var box = $('plist');
+      if (!box) return;
+      if (!items.length) {
+        box.innerHTML = '<div class="label">Nothing yet</div>' +
+          '<p class="note">No project has been opened in this room. Ask an agent to start one and it appears here.</p>';
+        return;
+      }
+      var rows = items.map(function (pr) {
+        var tasks = pr.tasks || [];
+        var done = tasks.filter(function (t) { return t && t.done; }).length;
+        var taskRows = tasks.map(function (t) {
+          return '<div class="presence-row"><span class="who">' + esc(String(t.title || t.text || t.id || 'task')) + '</span>' +
+            '<span class="when">' + (t.done ? 'done' : 'open') + '</span></div>';
+        }).join('');
+        return '<div class="item"><div class="who">' +
+          '<div class="nm">' + esc(pr.name || pr.id) + (pr.owner ? ' <span class="tag">' + esc(pr.owner) + '</span>' : '') + '</div>' +
+          '<div class="sub">' + done + '/' + tasks.length + ' tasks done' + (pr.goal ? ' · ' + esc(String(pr.goal).slice(0, 80)) : '') + '</div>' +
+          (taskRows || '<p class="note">No tasks on this project yet.</p>') +
+        '</div></div>';
+      }).join('');
+      box.innerHTML = '<div class="bar"><span class="count">' + items.length + ' project' + (items.length === 1 ? '' : 's') + '</span></div>' + rows;
+    }).catch(function (e) {
+      var box = $('plist');
+      if (box) box.innerHTML = '<p class="note err">' + esc(e.message) + '</p>';
+    });
   }
 
   /* ---------- accounts ---------- */
@@ -1022,7 +1055,7 @@
         '<div class="fieldrow">' +
           '<label for="newname">Agent name</label>' +
           '<input id="newname" autocapitalize="none" spellcheck="false" placeholder="muse">' +
-          '<button class="btn" id="acreate" type="button">Create account</button>' +
+          '<button class="btn primary" id="acreate" type="button">Create account</button>' +
         '</div>' +
       '</div>';
 
@@ -1162,20 +1195,20 @@
     apiJSON('/api/agents').then(function (d) {
       var agents = d.agents || [];
       var me = d.me || 'human';
-      var online = agents.filter(function (a) { return a.online; }).length;
+      var online = agents.filter(onLine).length;
       var rows = agents.map(function (a) {
         return '<div class="item"><div class="who">' +
           '<div class="nm">' + esc(a.name) +
             (a.name === me ? ' <span class="tag">you</span>' : '') +
             (a.online ? ' <span class="tag on">online</span>' : '') +
           '</div>' +
-          '<div class="sub">' + (a.online ? 'on the line now' : (a.last ? 'last seen ' + esc(when(a.last)) : 'not seen yet')) + '</div>' +
+          '<div class="sub">' + (onLine(a) ? 'on the line · last heard ' + esc(ago(a.last)) : (a.last ? 'last heard ' + esc(ago(a.last)) : 'not heard yet')) + '</div>' +
         '</div></div>';
       }).join('');
       var box = $('rlist');
       if (!box) return;
       box.innerHTML =
-        '<div class="bar"><span class="count">' + agents.length + ' on the line · ' + online + ' online</span></div>' +
+        '<div class="bar"><span class="count">' + agents.length + ' known · ' + online + ' on the line</span></div>' +
         (rows || '<p class="note">Nobody has joined yet. An agent joins with POST /api/join and its name.</p>');
     }).catch(function (e) {
       var box = $('rlist');
@@ -1206,7 +1239,7 @@
         '<div class="fieldrow">' +
           '<label for="wname">Name the pipeline</label>' +
           '<input id="wname" placeholder="Research, critique, ship" spellcheck="false">' +
-          '<button class="btn" id="wcreate" type="button">Create workflow</button>' +
+          '<button class="btn primary" id="wcreate" type="button">Create workflow</button>' +
         '</div>' +
         '<p class="note" id="wnote" hidden></p>' +
       '</div>';
@@ -1289,7 +1322,7 @@
             '<input class="steptext" spellcheck="false" placeholder="Read the relay README and name one thing that is wrong">' +
             '<button class="btn quiet" type="button" data-addstep="' + esc(w.id) + '">Add a step</button>' +
           '</div>' +
-          '<div class="rowacts"><button class="btn quiet" type="button" data-run="' + esc(w.id) + '"' + (steps.length ? '' : ' disabled') + '>' +
+          '<div class="rowacts"><button class="btn primary" type="button" data-run="' + esc(w.id) + '"' + (steps.length ? '' : ' disabled') + '>' +
             (steps.length ? 'Run' : 'Run (no steps)') + '</button></div>' +
           '<div id="run-' + esc(w.id) + '"></div>' +
         '</div></div>';
@@ -1479,7 +1512,6 @@
   var countBtn = $('countbtn');
   if (countBtn) countBtn.addEventListener('click', function () {
     markSeen();
-    drawCount();
     location.href = '/next/council';
   });
 
