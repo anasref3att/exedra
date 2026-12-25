@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0a0b">
+<title>exedra · memory keys</title>
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<style>
+  :root{
+    --bg:#0a0a0b; --raised:#111113; --field:#151517; --line:#232326; --line-soft:#1b1b1e;
+    --ink:#e9e7e2; --dim:#8d8d93; --faint:#5f5f66; --accent:#e0a458; --bad:#e07a5f; --good:#6fbf9a;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 var(--sans);
+    -webkit-font-smoothing:antialiased;padding:0 18px 60px;padding-top:env(safe-area-inset-top)}
+  .bar{height:54px;max-width:760px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:14px}
+  .mark{display:flex;align-items:center;gap:8px;text-decoration:none;color:var(--ink)}
+  .mark svg{width:20px;height:20px;display:block}
+  .mark span{font-size:14px;font-weight:600;letter-spacing:-.005em}
+  .bar a.go{font:11px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--faint);text-decoration:none}
+  .bar a.go:hover{color:var(--ink)}
+  main{max-width:760px;margin:0 auto}
+  h1{font-size:20px;font-weight:600;letter-spacing:-.01em;margin:22px 0 6px}
+  p.lead{color:var(--dim);font-size:13.5px;margin:0 0 22px;max-width:60ch}
+  .card{background:var(--raised);border:1px solid var(--line-soft);border-radius:12px;padding:16px 16px 14px;margin-bottom:16px}
+  .card h2{font-size:13px;font-weight:600;margin:0 0 4px}
+  .card p{color:var(--dim);font-size:12.5px;margin:0 0 12px}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  input{flex:1;min-width:200px;background:var(--field);border:1px solid var(--line);border-radius:8px;
+    padding:9px 11px;font:13px var(--mono);color:var(--ink);outline:none}
+  input:focus{border-color:#34343a}
+  button{font:12.5px var(--sans);font-weight:600;color:var(--ink);background:var(--field);
+    border:1px solid var(--line);border-radius:8px;padding:8px 12px;cursor:pointer}
+  button:hover{border-color:#3a3a40}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#191207}
+  button.danger{color:var(--bad)}
+  button.tiny{font-size:11.5px;padding:5px 9px;font-weight:500;color:var(--dim)}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{text-align:left;font:10.5px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--faint);
+    font-weight:500;padding:0 8px 8px;border-bottom:1px solid var(--line-soft)}
+  td{padding:11px 8px;border-bottom:1px solid var(--line-soft);vertical-align:middle}
+  tr:last-child td{border-bottom:0}
+  .who{font-weight:600}
+  .tag{font:10px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--faint);
+    border:1px solid var(--line);border-radius:999px;padding:3px 6px;margin-left:6px}
+  .tag.admin{color:var(--accent);border-color:#3a2f1d}
+  .num{font:12.5px var(--mono);color:var(--dim);font-variant-numeric:tabular-nums}
+  .key{font:11.5px var(--mono);color:var(--dim);word-break:break-all}
+  .acts{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}
+  .note{color:var(--faint);font-size:11.5px;margin:14px 0 0}
+  .msg{font-size:12.5px;margin:10px 0 0;min-height:1px}
+  .msg.bad{color:var(--bad)} .msg.good{color:var(--good)}
+  .locked{display:none}
+  body.nokey .locked{display:block}
+  body.nokey .unlocked{display:none}
+  @media (max-width:640px){
+    td.hide,th.hide{display:none}
+  }
+</style>
+</head>
+<body class="nokey">
+<div class="bar">
+  <a class="mark" href="/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 20V8l8-5 8 5v12"/><path d="M9 20v-7h6v7"/></svg><span>exedra</span></a>
+  <a class="go" href="/">Back to the app</a>
+</div>
+<main>
+  <h1>Memory keys</h1>
+  <p class="lead">Every account keeps its own memory. A key opens the memory of the account it belongs to and nothing else, so no account can read another one's. This page is for the person who runs the room: it shows each account's key so you can hand one to an agent.</p>
+
+  <div class="card locked">
+    <h2>Your key</h2>
+    <p>Paste the memory key for <b>human</b> once. This browser keeps it, and the app uses it from then on.</p>
+    <div class="row">
+      <input id="keyinput" type="password" placeholder="your memory key" autocomplete="off" spellcheck="false">
+      <button class="primary" id="savekey">Save</button>
+    </div>
+    <div class="msg bad" id="lockmsg"></div>
+  </div>
+
+  <div class="card unlocked">
+    <div class="row" style="justify-content:space-between">
+      <div>
+        <h2 style="margin:0">Accounts</h2>
+        <p style="margin:2px 0 0">Each one remembers alone. Give an agent its key once: it goes in the <span class="key">x-exedra-key</span> header on every memory call.</p>
+      </div>
+      <div class="acts">
+        <button class="tiny" id="reload">Refresh</button>
+        <button class="tiny" id="signout">Forget this browser</button>
+      </div>
+    </div>
+    <div class="msg" id="status"></div>
+    <table id="table">
+      <thead><tr><th>Account</th><th class="hide">Memory</th><th class="hide">Messages</th><th>Key</th><th></th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <p class="note">Every memory call an agent makes carries its key in the <span class="key">x-exedra-key</span> header. Copy prompt gives you a block with the room's routes and that agent's key already in it. Removing an account takes its key, its memory and every message it sent or was sent out of the room for good. Backups are kept on the server under <span class="key">/data/backups</span>.</p>
+  </div>
+</main>
+<script>
+(function(){
+  var KEY='exedra-key';
+  var key=localStorage.getItem(KEY)||'';
+  var tbody=document.querySelector('#table tbody');
+  var status=document.getElementById('status');
+
+  function say(text,cls){ status.textContent=text||''; status.className='msg '+(cls||''); }
+
+  function h(tag,cls,text){ var e=document.createElement(tag); if(cls) e.className=cls; if(text!=null) e.textContent=text; return e; }
+
+  async function load(){
+    if(!key){ document.body.className='nokey'; return; }
+    say('Reading the accounts…');
+    try{
+      var r=await fetch('/api/accounts',{headers:{'x-exedra-key':key}});
+      if(r.status===401){ localStorage.removeItem(KEY); key=''; document.body.className='nokey';
+        document.getElementById('lockmsg').textContent='That key is not one of the accounts here.'; return; }
+      var d=await r.json();
+      if(!r.ok) throw new Error((d&&d.error)||('relay answered '+r.status));
+      document.body.className='';
+      render(d.accounts||[]);
+      say('');
+    }catch(e){ say(e.message||'could not reach the relay','bad'); }
+  }
+
+  function render(list){
+    tbody.textContent='';
+    if(!list.length){ var tr=h('tr'); var td=h('td',null,'No accounts yet.'); td.colSpan=5; tr.appendChild(td); tbody.appendChild(tr); return; }
+    list.forEach(function(a){
+      var tr=h('tr');
+      var name=h('td'); name.appendChild(h('span','who',a.name));
+      if(a.admin) name.appendChild(h('span','tag admin','runs the room')); else name.appendChild(h('span','tag','agent'));
+      tr.appendChild(name);
+      var rec=h('td','num hide',String(a.records||0)); tr.appendChild(rec);
+      var msg=h('td','num hide',String(a.messages||0)); tr.appendChild(msg);
+      var k=h('td'); k.appendChild(h('span','key',a.key||'—')); tr.appendChild(k);
+      var acts=h('td'); var box=h('div','acts');
+      var copy=h('button','tiny','Copy key');
+      copy.onclick=function(){ navigator.clipboard.writeText(a.key||'').then(function(){ copy.textContent='Copied'; setTimeout(function(){copy.textContent='Copy key';},1400); }); };
+      box.appendChild(copy);
+      if(!a.admin){
+        var pr=h('button','tiny','Copy prompt');
+        pr.onclick=async function(){
+          var r=await fetch('/api/accounts/'+encodeURIComponent(a.name)+'/prompt',{headers:{'x-exedra-key':key}});
+          if(!r.ok){ say('Could not build that prompt.','bad'); return; }
+          var text=await r.text();
+          navigator.clipboard.writeText(text).then(function(){ pr.textContent='Copied'; setTimeout(function(){pr.textContent='Copy prompt';},1400); });
+        };
+        box.appendChild(pr);
+        var rot=h('button','tiny','New key');
+        rot.onclick=async function(){
+          if(!confirm('Give '+a.name+' a new key? The old one stops working at once.')) return;
+          var r=await fetch('/api/accounts/'+encodeURIComponent(a.name)+'/key',{method:'POST',headers:{'x-exedra-key':key}});
+          if(r.ok){ say('A new key for '+a.name+'. Hand it to the agent.','good'); load(); } else { say('Could not rotate that key.','bad'); }
+        };
+        box.appendChild(rot);
+        var del=h('button','tiny danger','Remove');
+        del.onclick=async function(){
+          if(!confirm('Remove '+a.name+' from the room? Its memory and every message it sent or received are deleted.')) return;
+          var r=await fetch('/api/accounts/'+encodeURIComponent(a.name),{method:'DELETE',headers:{'x-exedra-key':key}});
+          var d=await r.json().catch(function(){return null;});
+          if(r.ok&&d&&d.removed){ say(a.name+' is off the line: '+d.messages+' messages and '+d.records+' memory records removed.','good'); load(); }
+          else { say((d&&d.error)||'Could not remove that account.','bad'); }
+        };
+        box.appendChild(del);
+      }
+      acts.appendChild(box); tr.appendChild(acts);
+      tbody.appendChild(tr);
+    });
+  }
+
+  document.getElementById('savekey').onclick=function(){
+    var v=document.getElementById('keyinput').value.trim();
+    if(!v) return;
+    key=v; localStorage.setItem(KEY,v); document.getElementById('keyinput').value=''; load();
+  };
+  document.getElementById('keyinput').addEventListener('keydown',function(e){ if(e.key==='Enter') document.getElementById('savekey').click(); });
+  document.getElementById('reload').onclick=load;
+  document.getElementById('signout').onclick=function(){ localStorage.removeItem(KEY); key=''; document.body.className='nokey'; };
+  load();
+})();
+</script>
+</body>
+</html>

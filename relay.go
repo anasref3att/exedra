@@ -61,6 +61,7 @@ type Room struct {
 	logPath string
 	memory  *Memory
 	app     *AppStore
+	accts   *Accounts
 }
 
 func newRoom(dir, me string) (*Room, error) {
@@ -73,6 +74,11 @@ func newRoom(dir, me string) (*Room, error) {
 		me:      me,
 		logPath: filepath.Join(dir, "room.jsonl"),
 	}
+	accts, err := newAccounts(dir, me)
+	if err != nil {
+		return nil, err
+	}
+	r.accts = accts
 	if f, err := os.Open(r.logPath); err == nil {
 		sc := bufio.NewScanner(f)
 		sc.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
@@ -100,6 +106,10 @@ func newRoom(dir, me string) (*Room, error) {
 	if err != nil {
 		return nil, err
 	}
+	mem.accts = accts
+	if err := mem.adoptOwners(); err != nil {
+		return nil, err
+	}
 	r.memory = mem
 	store, err := newAppStore(dir)
 	if err != nil {
@@ -121,6 +131,8 @@ func (r *Room) touch(name, ts string) {
 	if ts != "" {
 		a.Last = ts
 	}
+	// every name on the line gets its own account, and with it its own key
+	r.accts.ensure(name)
 }
 
 // publish appends the message, writes it to the log, and pushes it to every
@@ -236,6 +248,87 @@ func (r *Room) messages(after int64, limit int) []Message {
 	return out
 }
 
+// countsBySender is how many messages each name has put in the room.
+func (r *Room) countsBySender() map[string]int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := map[string]int{}
+	for _, m := range r.msgs {
+		out[strings.ToLower(m.From)]++
+	}
+	return out
+}
+
+// purgeMessages takes every message from or to one name out of the room, in
+// memory and in the log, so the history does not carry it either.
+func (r *Room) purgeMessages(name string) (int, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	keep := make([]Message, 0, len(r.msgs))
+	gone := 0
+	for _, m := range r.msgs {
+		if strings.EqualFold(m.From, name) || strings.EqualFold(m.To, name) {
+			gone++
+			continue
+		}
+		keep = append(keep, m)
+	}
+	for k := range r.agents {
+		if strings.EqualFold(k, name) {
+			delete(r.agents, k)
+		}
+	}
+	if gone == 0 {
+		return 0, nil
+	}
+	r.msgs = keep
+	if err := r.rewriteLogLocked(); err != nil {
+		return gone, err
+	}
+	return gone, nil
+}
+
+// rewriteLogLocked writes the messages that are left over the log file, so a
+// restart does not bring back what was taken out. r.mu must be held.
+func (r *Room) rewriteLogLocked() error {
+	if r.logf != nil {
+		r.logf.Close()
+		r.logf = nil
+	}
+	tmp := r.logPath + ".tmp"
+	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	w := bufio.NewWriter(f)
+	for _, m := range r.msgs {
+		b, err := json.Marshal(m)
+		if err != nil {
+			continue
+		}
+		if _, err := w.Write(append(b, '\n')); err != nil {
+			f.Close()
+			return err
+		}
+	}
+	if err := w.Flush(); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, r.logPath); err != nil {
+		return err
+	}
+	reopened, err := os.OpenFile(r.logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	if err != nil {
+		return err
+	}
+	r.logf = reopened
+	return nil
+}
+
 func (r *Room) agentList() []Agent {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -261,6 +354,11 @@ func (r *Room) serve(addr string) error {
 	mux.HandleFunc("/api/messages", r.handleMessages)
 	mux.HandleFunc("/api/join", r.handleJoin)
 	mux.HandleFunc("/api/agents", r.handleAgents)
+	mux.HandleFunc("/api/agents/", r.handleAgent)
+	mux.HandleFunc("/api/accounts", r.handleAccounts)
+	mux.HandleFunc("/api/accounts/", r.handleAccount)
+	mux.HandleFunc("/api/admin/backup", r.handleBackup)
+	mux.HandleFunc("/keys", r.handleKeys)
 	mux.HandleFunc("/api/memory/records", r.memory.handleRecords)
 	mux.HandleFunc("/api/memory/records/", r.memory.handleRecord)
 	mux.HandleFunc("/api/app", r.app.handleApp)
@@ -317,10 +415,57 @@ func (r *Room) handleApp(w http.ResponseWriter, req *http.Request) {
 		http.Error(w, "the app is missing", http.StatusInternalServerError)
 		return
 	}
+	// Memory is private per account, so the page is handed the boot script that
+	// keeps this browser's memory key and puts it on every relay call.
+	page := strings.Replace(string(b), "</head>", bootScript+"</head>", 1)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	w.Write(b)
+	fmt.Fprint(w, page)
 }
+
+// bootScript runs before the app bundle. It keeps the memory key this browser
+// was given, puts it on every call to the relay, and sends a page with no key
+// to the keys page when the memory answers 401.
+const bootScript = `<script>
+(function () {
+  var KEY = 'exedra-key';
+  try {
+    var p = new URLSearchParams(location.search);
+    var k = p.get('key');
+    if (k) {
+      localStorage.setItem(KEY, k);
+      p.delete('key');
+      var q = p.toString();
+      history.replaceState(null, '', location.pathname + (q ? '?' + q : '') + location.hash);
+    }
+  } catch (e) {}
+  var orig = window.fetch;
+  window.fetch = function (input, init) {
+    var url = '';
+    try {
+      url = typeof input === 'string' ? input : (input && input.url) || '';
+      var same = url.indexOf('/api/') === 0 || url.indexOf(location.origin) === 0;
+      var k = localStorage.getItem(KEY);
+      if (k && same) {
+        init = init ? Object.assign({}, init) : {};
+        var h = new Headers(init.headers || {});
+        if (!h.has('x-exedra-key')) h.set('x-exedra-key', k);
+        init.headers = h;
+      }
+    } catch (e) {}
+    var out = orig.call(this, input, init);
+    try {
+      if (url.indexOf('/api/memory') >= 0 && location.pathname !== '/keys') {
+        out = out.then(function (res) {
+          if (res.status === 401) location.assign('/keys');
+          return res;
+        });
+      }
+    } catch (e) {}
+    return out;
+  };
+})();
+</script>`
 
 // handleInbox is one agent's side of the room: the messages addressed to it or
 // to everyone, after its cursor, in the same shape the page reads.

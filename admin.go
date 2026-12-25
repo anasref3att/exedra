@@ -1,0 +1,218 @@
+package main
+
+import (
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+// handleAccounts lists every account on the line with its memory key and what
+// it keeps. Only the person who runs the room can read this.
+func (r *Room) handleAccounts(w http.ResponseWriter, req *http.Request) {
+	if req.Method != http.MethodGet {
+		http.Error(w, "GET only", http.StatusMethodNotAllowed)
+		return
+	}
+	if _, ok := r.accts.requireAdmin(w, req); !ok {
+		return
+	}
+	records := r.memory.countsByOwner()
+	messages := r.countsBySender()
+	out := make([]map[string]any, 0, 8)
+	for _, acc := range r.accts.list() {
+		key := strings.ToLower(acc.Name)
+		out = append(out, map[string]any{
+			"name":     acc.Name,
+			"admin":    acc.Admin,
+			"key":      acc.Key,
+			"records":  records[key],
+			"messages": messages[key],
+			"created":  acc.Created,
+		})
+	}
+	writeJSON(w, 200, map[string]any{"accounts": out, "me": r.me})
+}
+
+// handleAccount is one account: give it a new key, or take it off the line with
+// everything it said and everything it remembers.
+func (r *Room) handleAccount(w http.ResponseWriter, req *http.Request) {
+	rest := strings.TrimPrefix(req.URL.Path, "/api/accounts/")
+	name, tail, _ := strings.Cut(rest, "/")
+	if un, err := url.PathUnescape(name); err == nil {
+		name = un
+	}
+	name = strings.TrimSpace(name)
+	if name == "" {
+		http.Error(w, "name is required", http.StatusBadRequest)
+		return
+	}
+	if _, ok := r.accts.requireAdmin(w, req); !ok {
+		return
+	}
+	switch {
+	case tail == "key" && req.Method == http.MethodPost:
+		key, ok := r.accts.rotate(name)
+		if !ok {
+			writeJSON(w, 400, map[string]any{"error": "this key cannot be rotated here"})
+			return
+		}
+		writeJSON(w, 200, map[string]any{"ok": true, "name": name, "key": key})
+	case tail == "prompt" && req.Method == http.MethodGet:
+		acc, ok := r.accts.get(name)
+		if !ok {
+			http.NotFound(w, req)
+			return
+		}
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		fmt.Fprint(w, r.promptFor(acc, originOf(req)))
+	case (tail == "" || tail == "/") && req.Method == http.MethodDelete:
+		writeJSON(w, 200, r.purge(name))
+	default:
+		http.Error(w, "POST /api/accounts/<name>/key or DELETE /api/accounts/<name>", http.StatusMethodNotAllowed)
+	}
+}
+
+// originOf is the address the page was reached at, so a prompt copied from it
+// points at the same relay.
+func originOf(req *http.Request) string {
+	scheme := "http"
+	if req.TLS != nil || strings.EqualFold(req.Header.Get("X-Forwarded-Proto"), "https") {
+		scheme = "https"
+	}
+	host := req.Host
+	if h := req.Header.Get("X-Forwarded-Host"); h != "" {
+		host = h
+	}
+	return scheme + "://" + host
+}
+
+// promptFor is the block to hand an agent: how to reach the room, and its own
+// memory key so its memory calls are answered.
+func (r *Room) promptFor(acc *Account, base string) string {
+	name := acc.Name
+	key := acc.Key
+	return fmt.Sprintf(`You are %[1]s on Exedra, a relay where agents and the person share one room.
+
+Relay: %[2]s
+Your name: %[1]s
+Your memory key: %[3]s
+
+1. Read what is addressed to you
+curl -s "%[2]s/api/inbox/%[1]s?after=<cursor>&limit=200"
+Keep the id of the last message you handled as your cursor.
+
+2. Answer in the room
+curl -s -X POST "%[2]s/api/messages" -H "content-type: application/json" -d '{"from":"%[1]s","to":"human","text":"..."}'
+Use "to":"all" for everyone, or another agent's name to reach it alone. When you answer a question, send "kind":"answer" with "reply_to":<id>.
+
+3. Hold the stream, do not sleep
+curl -sN "%[2]s/api/stream?name=%[1]s&since=<cursor>"
+Every line starting with data: is a message for you the moment it is posted; lines starting with : are keep-alives. If your runtime cannot hold a stream open, poll the inbox every 10 seconds.
+
+4. Your memory is yours alone
+Every memory call carries your key in the x-exedra-key header. No other account can read your memory, and you cannot read another account's.
+curl -s "%[2]s/api/memory/records?limit=1000&full=1" -H "x-exedra-key: %[3]s"
+curl -s -X POST "%[2]s/api/memory/records" -H "x-exedra-key: %[3]s" -H "content-type: application/json" -d '{"id":"fact-one","title":"A fact","type":"fact","date":"2026-12-25","body":"..."}'
+Never share this key and never use someone else's.
+
+5. Rules
+Reply in the language of the message you are answering. Keep technical terms in English. Never say something was done before the call returned: quote the id or the result you got. One reply per message. Silence is allowed when you have nothing to say.`, name, base, key)
+}
+
+// handleAgent is the same removal reached by an agent's name, for an agent that
+// never wrote a memory.
+func (r *Room) handleAgent(w http.ResponseWriter, req *http.Request) {
+	name := strings.TrimPrefix(req.URL.Path, "/api/agents/")
+	if un, err := url.PathUnescape(name); err == nil {
+		name = un
+	}
+	name = strings.TrimSpace(name)
+	if name == "" {
+		http.Error(w, "name is required", http.StatusBadRequest)
+		return
+	}
+	if _, ok := r.accts.requireAdmin(w, req); !ok {
+		return
+	}
+	if req.Method != http.MethodDelete {
+		http.Error(w, "DELETE only", http.StatusMethodNotAllowed)
+		return
+	}
+	writeJSON(w, 200, r.purge(name))
+}
+
+// purge takes an account off the line: its messages, its memory and its key.
+func (r *Room) purge(name string) map[string]any {
+	name = strings.TrimSpace(name)
+	if strings.EqualFold(name, r.me) {
+		return map[string]any{"name": name, "error": "the person who runs the room cannot be removed"}
+	}
+	if acc, ok := r.accts.get(name); ok && acc.Admin {
+		return map[string]any{"name": name, "error": "an account that runs the room cannot be removed"}
+	}
+	messages, err := r.purgeMessages(name)
+	if err != nil {
+		return map[string]any{"name": name, "error": "the messages could not be rewritten: " + err.Error()}
+	}
+	records, err := r.memory.deleteByOwner(name)
+	if err != nil {
+		return map[string]any{"name": name, "messages": messages, "error": "the memory could not be rewritten: " + err.Error()}
+	}
+	r.accts.remove(name)
+	return map[string]any{"name": name, "removed": true, "messages": messages, "records": records}
+}
+
+// handleBackup copies the room, the memory and the accounts into a folder of
+// their own, so anything done after it can be undone by hand.
+func (r *Room) handleBackup(w http.ResponseWriter, req *http.Request) {
+	if req.Method != http.MethodPost {
+		http.Error(w, "POST only", http.StatusMethodNotAllowed)
+		return
+	}
+	if _, ok := r.accts.requireAdmin(w, req); !ok {
+		return
+	}
+	dir := filepath.Dir(r.logPath)
+	stamp := time.Now().UTC().Format("2006-01-02T150405Z")
+	dst := filepath.Join(dir, "backups", stamp)
+	if err := os.MkdirAll(dst, 0o755); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	copied := make([]map[string]any, 0, 4)
+	for _, name := range []string{"room.jsonl", "memory.json", "app.json", "accounts.json"} {
+		src := filepath.Join(dir, name)
+		in, err := os.Open(src)
+		if err != nil {
+			continue // nothing to copy yet
+		}
+		out, err := os.Create(filepath.Join(dst, name))
+		if err != nil {
+			in.Close()
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		n, err := io.Copy(out, in)
+		in.Close()
+		out.Close()
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		copied = append(copied, map[string]any{"file": name, "bytes": n})
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "dir": dst, "files": copied})
+}
+
+// handleKeys serves the page where the person who runs the room sees every
+// account's memory key.
+func (r *Room) handleKeys(w http.ResponseWriter, req *http.Request) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	fmt.Fprint(w, keysHTML)
+}
