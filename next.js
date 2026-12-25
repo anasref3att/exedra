@@ -1648,9 +1648,16 @@
   if (editBtn) editBtn.addEventListener('click', function () {
     var cur = '';
     try { cur = localStorage.getItem('exedra.display') || ''; } catch (e) {}
-    var next = window.prompt('The name this device shows for you', cur || state.me);
-    if (next == null) return;
-    try { localStorage.setItem('exedra.display', next.trim()); } catch (e) {}
+    var inp = $('edname');
+    if (inp) inp.value = cur || state.me;
+    openSheet($('editsheet'));
+    if (inp) inp.focus();
+  });
+  var edSave = $('edsave');
+  if (edSave) edSave.addEventListener('click', function () {
+    var v = ($('edname').value || '').trim();
+    try { localStorage.setItem('exedra.display', v); } catch (e) {}
+    closeSheets();
     drawProfile();
   });
 
