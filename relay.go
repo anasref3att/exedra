@@ -727,10 +727,14 @@ func (r *Room) pingAgent(m Message) {
 		m.ID, m.From, m.To, m.TS, m.Text)
 
 	if url := strings.TrimSpace(os.Getenv("EXEDRA_PING_URL")); url != "" {
-		payload, _ := json.Marshal(map[string]string{
+		payload, _ := json.Marshal(map[string]any{
 			"token":   os.Getenv("EXEDRA_PING_TOKEN"),
 			"subject": subject,
 			"body":    body,
+			"id":      m.ID,
+			"from":    m.From,
+			"to":      m.To,
+			"text":    m.Text,
 		})
 		cl := &http.Client{Timeout: 15 * time.Second}
 		resp, err := cl.Post(url, "application/json", strings.NewReader(string(payload)))
