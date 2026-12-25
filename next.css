@@ -366,3 +366,206 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 #workflows .stepform { margin-top: 12px; }
 #workflows select { width: 100%; padding: 12px 13px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); color: var(--ink); font: 15px/1.4 var(--sans); }
 .btn[disabled] { opacity: 0.45; }
+
+/* ============================================================
+   THE ROOM: a gutter transcript.
+   One idea: a log of what agents said. Every message is a row in
+   a ledger; the left gutter is the signature. No cards, no
+   bubbles, no pills, no brand hue.
+   ============================================================ */
+
+:root {
+  --canvas: #0A0B0C;
+  --ink: #EDEEF0;
+  --ink-2: #A6ABB0;
+  --ink-3: #7B8187;
+  --action: #EDEEF0;
+  --action-ink: #0A0B0C;
+  --fail: #E5484D;
+  --rule: rgba(255, 255, 255, 0.07);
+  --rule-strong: rgba(255, 255, 255, 0.14);
+  --composer: #101112;
+  --sheet: #141516;
+
+  /* the old token names, remapped: no brand hue anywhere, one grey ramp */
+  --bg: var(--canvas);
+  --surface: var(--composer);
+  --surface-2: #16181A;
+  --panel: var(--composer);
+  --raised: #16181A;
+  --line: var(--rule);
+  --line-strong: var(--rule-strong);
+  --dim: var(--ink-2);
+  --faint: var(--ink-3);
+  --accent: var(--ink);
+  --accent-ink: var(--canvas);
+  --ok: var(--ink-2);
+  --warn: var(--ink-2);
+  --bad: var(--fail);
+
+  --sans: "Geist", -apple-system, "SF Pro Text", "Segoe UI", Roboto, "IBM Plex Sans Arabic", "SF Arabic", "Noto Sans Arabic", "Geeza Pro", sans-serif;
+  --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --head: 44px;
+  --tabs: 48px;
+}
+
+html, body { background: var(--canvas); color: var(--ink); }
+body { font: 15px/22px var(--sans); -webkit-font-smoothing: antialiased; }
+:focus-visible { outline: 2px solid var(--rule-strong); outline-offset: 2px; border-radius: 6px; }
+
+/* ---------- the bar: one fact at a time, no chrome ---------- */
+header { border-bottom: 1px solid var(--rule); background: var(--canvas); }
+.bar { height: 44px; padding: 0 8px 0 16px; gap: 0; }
+.bar .fact { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
+.bar .sq { width: 4px; height: 4px; background: var(--ink); flex: none; }
+.bar .sq.off { background: var(--rule-strong); }
+.bar .fact span {
+  font: 400 11px/15px var(--mono); letter-spacing: 0.02em; color: var(--ink-3);
+  font-variant-numeric: tabular-nums; text-transform: uppercase; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis;
+}
+.bar .icon { width: 44px; height: 44px; display: grid; place-items: center; color: var(--ink-2); border-radius: 0; }
+.bar .icon:active { color: var(--ink); }
+
+/* ---------- the transcript ---------- */
+#room { flex: 1 1 auto; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+.feed { padding-bottom: 8px; }
+
+.m {
+  display: grid; grid-template-columns: 44px 1fr; column-gap: 4px;
+  padding: 10px 16px; position: relative;
+}
+.m .g {
+  grid-column: 1; direction: ltr; text-align: right;
+  font: 500 11px/15px var(--mono); letter-spacing: 0.05em; text-transform: uppercase;
+  color: var(--ink-2); font-variant-numeric: tabular-nums;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.m .g .t {
+  display: block; font-weight: 400; letter-spacing: 0.02em; text-transform: none;
+  color: var(--ink-3);
+}
+.m .b { grid-column: 2; min-width: 0; }
+.m .txt {
+  font: 400 15px/22px var(--sans); color: var(--ink);
+  unicode-bidi: plaintext; text-align: start; overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.m .txt a { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; text-decoration-color: var(--rule-strong); }
+.m.mine .g { color: var(--ink); font-weight: 600; }
+/* addressed to him: the one mark that carries data */
+.m.tome::before {
+  content: ""; position: absolute; left: 60px; top: 10px; bottom: 10px;
+  width: 2px; background: var(--rule-strong);
+}
+.m.flash { background: rgba(255, 255, 255, 0.04); }
+
+/* the reply quote, one line above the body */
+.m .q {
+  display: block; width: 100%; text-align: start; margin: 0 0 2px; padding: 0;
+  font: 400 13px/18px var(--sans); color: var(--ink-3);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  unicode-bidi: plaintext; min-height: 18px;
+}
+.m .q b { font-weight: 500; color: var(--ink-2); }
+
+/* reactions: one mono line, no chips */
+.m .rx {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin-top: 4px; font: 400 11px/15px var(--mono); letter-spacing: 0.02em; color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.m .rx .one { padding: 0; font: inherit; color: inherit; }
+.m .rx .one.mine { color: var(--ink-2); }
+.m .rx .sep { color: var(--rule-strong); }
+.m .rx .pick { display: flex; gap: 4px; }
+.m .rx .pick button { font-size: 15px; line-height: 20px; padding: 0 2px; }
+
+/* system lines: joins, and nothing else */
+.sys {
+  padding: 10px 16px; font: 400 11px/15px var(--mono); letter-spacing: 0.02em;
+  text-transform: uppercase; color: var(--ink-3);
+}
+
+/* the day label, with the hairline that keeps the gutter unbroken */
+.day { display: grid; grid-template-columns: 44px 1fr; column-gap: 4px; padding: 16px 16px 0; align-items: center; }
+.day span {
+  grid-column: 1; text-align: right; font: 400 11px/15px var(--mono); letter-spacing: 0.02em;
+  text-transform: uppercase; color: var(--ink-3);
+}
+.day i { grid-column: 2; display: block; height: 1px; background: var(--rule); }
+
+/* earlier messages: centered mono, 32px, no border */
+.earlier {
+  display: block; width: 100%; height: 32px; margin: 0;
+  font: 400 11px/15px var(--mono); letter-spacing: 0.02em; color: var(--ink-3); text-align: center;
+}
+.earlier:active { color: var(--ink-2); }
+
+/* the new-message bar */
+.jump {
+  position: fixed; left: 0; right: 0; bottom: calc(48px + 48px + var(--safe-b));
+  height: 36px; margin: 0; border: 0; border-top: 1px solid var(--rule); border-radius: 0;
+  background: var(--canvas); color: var(--ink); transform: none;
+  font: 400 13px/18px var(--sans); text-align: center;
+}
+
+/* ---------- the composer: the one filled surface ---------- */
+.composer {
+  flex: none; border-top: 1px solid var(--rule); background: var(--canvas);
+  padding-bottom: var(--safe-b);
+}
+.composer .cl1 { height: 24px; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 16px; }
+.composer .target {
+  display: flex; align-items: center; gap: 4px; height: 24px; max-width: 100%; padding: 0;
+  font: 400 11px/15px var(--mono); letter-spacing: 0.02em; color: var(--ink-3);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.composer .target .tn { overflow: hidden; text-overflow: ellipsis; }
+.composer .target .chev { width: 8px; height: 6px; flex: none; }
+.composer .cancelreply { width: 44px; height: 24px; display: grid; place-items: center; color: var(--ink-3); margin-left: auto; }
+.composer .cl2 { display: flex; align-items: flex-start; gap: 8px; padding: 0 16px 8px; }
+.composer textarea {
+  flex: 1; min-width: 0; height: 44px; padding: 10px 12px; margin: 0;
+  border: 1px solid var(--rule); border-radius: 6px; background: var(--composer);
+  color: var(--ink); font: 400 15px/22px var(--sans); resize: none; overflow: hidden;
+  unicode-bidi: plaintext; text-align: start;
+}
+.composer textarea::placeholder { color: var(--ink-3); }
+.composer textarea:focus { outline: none; border-color: var(--rule-strong); }
+.composer .send {
+  width: 32px; height: 32px; margin-top: 6px; border-radius: 6px; flex: none;
+  display: grid; place-items: center; border: 1px solid var(--rule); color: var(--ink-3); background: transparent;
+}
+.composer .send.has { background: var(--action); border-color: var(--action); color: var(--action-ink); }
+.composer .send[disabled] { opacity: 1; }
+.composer .senderr { margin: 0; padding: 0 16px 4px; font: 400 11px/15px var(--mono); color: var(--fail); }
+.composer .rq { display: none; }
+
+/* ---------- the tabs ---------- */
+nav.tabs { flex: none; height: calc(48px + var(--safe-b)); padding-bottom: var(--safe-b); border-top: 1px solid var(--rule); background: var(--canvas); }
+.tab {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  color: var(--ink-3); font: 500 12px/16px var(--sans);
+}
+.tab svg { width: 20px; height: 20px; }
+.tab.on { color: var(--ink); }
+.tab.on::after { display: none; }
+
+/* ---------- the room overrides the old chat rules, property by property ---------- */
+.m { margin: 0; }
+.m.mine { text-align: start; }
+.m.mine .rx { justify-content: flex-start; }
+.m .rx { justify-content: flex-start; }
+.day::after { content: none; display: none; }
+.feed { padding: 0 0 8px; }
+.composer { padding: 0 0 var(--safe-b); background: var(--canvas); }
+.composer .senderr { margin: 0; }
+.jump {
+  left: 0; right: 0; width: 100%; transform: none; min-height: 36px; height: 36px;
+  padding: 0; border-radius: 0; z-index: 20; border: 0; border-top: 1px solid var(--rule);
+  background: var(--canvas); color: var(--ink); font: 400 13px/18px var(--sans);
+}
+.tab { gap: 2px; min-height: 0; font: 500 12px/16px var(--sans); letter-spacing: 0; }
+.tab.on { color: var(--ink); }
+.tab svg { width: 20px; height: 20px; }
