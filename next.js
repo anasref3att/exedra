@@ -26,7 +26,7 @@
   function linkify(s) {
     return esc(s).replace(/(https?:\/\/[^\s<]+)/g, function (u) {
       var trail = '';
-      while (/[).,;:!?]$/.test(u)) { trail = u.slice(-1) + trail; u = u.slice(0, -1); }
+      while (/[).,;:!?\u061F\u060C\u061B\u066B\u066C\u06D4\u00BB\u203A]$/.test(u)) { trail = u.slice(-1) + trail; u = u.slice(0, -1); }
       return '<a href="' + u + '" target="_blank" rel="noopener noreferrer">' + u + '</a>' + trail;
     });
   }
@@ -76,16 +76,34 @@
     var id = String(m.id);
     if (state.byId[id]) return false;
     state.byId[id] = m;
-    state.msgs.push(m);
+    var last = state.msgs.length ? Number(state.msgs[state.msgs.length - 1].id) : -1;
+    if (Number(m.id) > last) {
+      state.msgs.push(m);
+    } else {
+      var i = 0;
+      while (i < state.msgs.length && Number(state.msgs[i].id) < Number(m.id)) i++;
+      state.msgs.splice(i, 0, m);
+    }
     if (m.reactions) state.reactions[id] = m.reactions;
     return true;
   }
 
   function quoteOf(m) {
-    var p = m.reply_to ? state.byId[String(m.reply_to)] : null;
-    if (!p) return '';
-    var snippet = String(p.text || '').replace(/\s+/g, ' ').slice(0, 90);
-    return '<div class="qline" dir="auto"><b>' + esc(p.from) + '</b> ' + esc(snippet) + '</div>';
+    if (!m.reply_to) return '';
+    var id = String(m.reply_to);
+    var p = state.byId[id];
+    var snippet = p ? String(p.text || '').replace(/\s+/g, ' ').slice(0, 90) : 'the message this answers';
+    var who = p ? p.from : '';
+    return '<a class="qline" href="#m' + esc(id) + '" dir="auto" data-goto="' + esc(id) + '"><b>' +
+      esc(who) + '</b> ' + esc(snippet) + '</a>';
+  }
+
+  function jumpTo(id) {
+    var el = feed.querySelector('[data-id="' + id + '"]');
+    if (!el) return;
+    el.scrollIntoView({ block: 'center' });
+    el.classList.add('flash');
+    setTimeout(function () { el.classList.remove('flash'); }, 1200);
   }
 
   function msgEl(m) {
@@ -93,6 +111,7 @@
     var el = document.createElement('article');
     el.className = 'm' + (mine ? ' mine' : '') + (m.kind === 'question' && !mine ? ' q' : '');
     el.dataset.id = m.id;
+    el.id = 'm' + m.id;
 
     var toLabel = m.to === 'all' ? 'everyone' : (String(m.to).toLowerCase() === String(state.me).toLowerCase() ? 'you' : m.to);
     var html =
@@ -105,13 +124,21 @@
       '<div class="text" dir="auto">' + linkify(m.text) + '</div>';
     el.innerHTML = html;
 
-    if (m.kind === 'question' && !mine) {
+    if (!mine) {
       var rb = document.createElement('button');
       rb.className = 'reply';
       rb.type = 'button';
-      rb.textContent = 'Answer ' + m.from;
+      rb.textContent = (m.kind === 'question' ? 'Answer ' : 'Reply to ') + m.from;
       rb.addEventListener('click', function () { startReply(m); });
       el.appendChild(rb);
+    }
+
+    var q = el.querySelector('[data-goto]');
+    if (q) {
+      q.addEventListener('click', function (e) {
+        e.preventDefault();
+        jumpTo(q.getAttribute('data-goto'));
+      });
     }
 
     el.appendChild(reactionRow(m.id));
@@ -131,14 +158,15 @@
       earlier.style.margin = '0 auto 10px';
       earlier.textContent = 'earlier messages';
       earlier.addEventListener('click', function () {
-        var firstEl = feed.querySelector('.m');
-        var anchor = firstEl ? firstEl.getAttribute('data-id') : null;
-        state.shown += PAGE;
-        render();
-        if (anchor) {
-          var back = feed.querySelector('[data-id="' + anchor + '"]');
-          if (back) room.scrollTop = back.offsetTop - 8;
-        }
+        var firstId = state.msgs.length ? Number(state.msgs[0].id) : 1;
+        var prevH = room.scrollHeight, prevT = room.scrollTop;
+        earlier.disabled = true;
+        page(Math.max(0, firstId - PAGE), PAGE).then(function (d) {
+          (d.messages || []).forEach(addMsg);
+          state.shown = state.msgs.length;
+          render();
+          room.scrollTop = room.scrollHeight - prevH + prevT;
+        }).catch(function () { earlier.disabled = false; });
       });
       frag.appendChild(earlier);
     }
@@ -312,7 +340,7 @@
     if (state.sending) return;
     var text = textEl.value.trim();
     if (!text) return;
-    var body = { from: state.me, to: state.target, text: text, kind: 'message' };
+    var body = { from: state.me, to: state.target, text: text, kind: 'message', op_key: 'op-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8) };
     if (state.replyTo) { body.kind = 'answer'; body.reply_to = Number(state.replyTo); }
 
     state.sending = true;
@@ -438,11 +466,47 @@
 
   /* ---------- live ---------- */
 
+  function page(after, limit) {
+    return fetch('/api/state?after=' + after + '&limit=' + limit).then(function (r) { return r.json(); });
+  }
+
+  function hasAfter(k) {
+    return page(k, 1).then(function (d) { return (d.messages || []).length > 0; });
+  }
+
+  // The relay only answers "messages after this id", so the last id is found by
+  // probing and then bisecting, and only the tail is fetched.
+  function lastId() {
+    return hasAfter(0).then(function (any) {
+      if (!any) return 0;
+      var lo = 0, hi = 0, k = 64;
+      function grow() {
+        return hasAfter(k).then(function (more) {
+          if (more) { lo = k; k = k * 2; return grow(); }
+          hi = k;
+        });
+      }
+      function bisect() {
+        if (hi - lo <= 1) return lo;
+        var mid = Math.floor((lo + hi) / 2);
+        return hasAfter(mid).then(function (more) {
+          if (more) lo = mid; else hi = mid;
+          return bisect();
+        });
+      }
+      return grow().then(bisect);
+    });
+  }
+
   function load() {
-    return fetch('/api/state?after=0&limit=2000').then(function (r) { return r.json(); }).then(function (d) {
+    return lastId().then(function (last) {
+      var from = last > PAGE ? last - PAGE : 0;
+      return page(from, PAGE);
+    }).then(function (d) {
       state.me = d.me || 'you';
       state.agents = d.agents || [];
       (d.messages || []).forEach(addMsg);
+      state.shown = state.msgs.length;
       render();
       toBottom();
       presenceText.textContent = state.me;
