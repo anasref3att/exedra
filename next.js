@@ -827,9 +827,9 @@
     var el;
     // what arrived for him since the last time he wrote: that is the only count
     // that changes what he does next
+    if ((el = $('st-agents'))) el.textContent = String(online);
     if ((el = $('st-waiting'))) el.textContent = String(sinceHeSpoke());
     if ((el = $('st-tasks'))) el.textContent = String(dash.tasks.total - dash.tasks.done);
-    if ((el = $('st-memory'))) el.textContent = dash.memory === null ? '—' : String(dash.memory);
     if ((el = $('st-msgs'))) el.textContent = String(dash.msgs.length);
 
     var log = $('loglines');
@@ -848,44 +848,24 @@
   }
 
   function drawRadar() {
-    var box = $('radar');
-    if (!box) return;
-    var R = 100, cx = 105, cy = 105;
-    var rings = [30, 55, 80, 100].map(function (r) {
-      return '<circle class="ring" cx="' + cx + '" cy="' + cy + '" r="' + r + '"/>';
-    }).join('');
-    var spokes = [0, 45, 90, 135].map(function (a) {
-      var rad = a * Math.PI / 180;
-      return '<line class="spoke" x1="' + (cx - Math.cos(rad) * R) + '" y1="' + (cy - Math.sin(rad) * R) +
-        '" x2="' + (cx + Math.cos(rad) * R) + '" y2="' + (cy + Math.sin(rad) * R) + '"/>';
-    }).join('');
-    // the same list, and the same count, as the hero number
-    var agents = dash.agents.filter(onLine);
+    var agents = dash.agents.filter(onLine).sort(function (a, b) {
+      return new Date(b.last).getTime() - new Date(a.last).getTime();
+    });
     var act = $('radaractive');
     if (act) act.textContent = agents.length + ' on the line';
     var list = $('presencelist');
-    if (list) {
-      list.innerHTML = agents.length ? agents.map(function (a) {
-        var seen = ago(a.last);
-        return '<div class="presence-row"><span class="who">' + esc(a.name) + '</span>' +
-          '<span class="when">' + esc(seen) + (seen === 'now' ? '' : ' ago') + '</span></div>';
-      }).join('') : '<p class="presence-empty">Nobody has spoken in the last ten minutes. The room is quiet, not broken.</p>';
-    }
+    if (!list) return;
     if (!agents.length) {
-      box.innerHTML = '<p class="emptylog">Nobody has spoken in the last ten minutes.</p>';
+      list.innerHTML = '<p class="presence-empty">Nobody has spoken in the last ten minutes. The room is quiet, not broken.</p>';
       return;
     }
-    var blips = agents.map(function (a, i) {
-      var ang = (i / Math.max(agents.length, 1)) * Math.PI * 2 - Math.PI / 2;
-      var mins = Math.max(0, (Date.now() - new Date(a.last).getTime()) / 60000);
-      var r = Math.max(20, Math.min(92, 92 * (mins / 10)));
-      var x = cx + Math.cos(ang) * r, y = cy + Math.sin(ang) * r;
-      var lx = Math.min(200, Math.max(10, x + 8));
-      return '<circle class="blip recent" cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="4"/>' +
-        '<text x="' + lx.toFixed(1) + '" y="' + (y + 3).toFixed(1) + '">' + esc(a.name) + ' · ' + esc(ago(a.last)) + '</text>';
+    list.innerHTML = agents.map(function (a) {
+      var seen = ago(a.last);
+      return '<div class="presence-row">' +
+        '<span class="who">' + esc(a.name) + '</span>' +
+        '<span class="when">' + (seen === 'now' ? 'now' : seen + ' ago') + '</span>' +
+      '</div>';
     }).join('');
-    box.innerHTML = '<svg viewBox="0 0 210 210" role="img" aria-label="Agents heard from in the last ten minutes">' +
-      rings + spokes + blips + '</svg>';
   }
 
   // The chip and the first number are the same fact: what came in for him since
