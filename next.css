@@ -83,7 +83,13 @@ main {
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
   padding: 4px 0 10px;
+  scrollbar-width: thin;
+  scrollbar-color: #2c2c31 transparent;
 }
+main::-webkit-scrollbar { width: 8px; }
+main::-webkit-scrollbar-track { background: transparent; }
+main::-webkit-scrollbar-thumb { background: #26262a; border-radius: 4px; }
+main::-webkit-scrollbar-thumb:hover { background: #33333a; }
 .feed { padding: 0 18px; max-width: 680px; margin: 0 auto; }
 
 /* messages */
@@ -201,6 +207,7 @@ main {
 .sheet-backdrop { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.6); }
 .sheet {
   position: relative; width: 100%; max-height: 78vh; overflow-y: auto;
+  scrollbar-width: thin; scrollbar-color: #2c2c31 transparent;
   background: var(--raised); border-top: 1px solid var(--line);
   border-radius: 18px 18px 0 0;
   padding: 8px 0 calc(10px + var(--safe-b));
