@@ -55,6 +55,8 @@
 
   var feed = $('feed');
   var room = $('room');
+  var projects = $('projects');
+  var more = $('more');
   var composer = $('composer');
   var memory = $('memory');
   var textEl = $('text');
@@ -114,14 +116,16 @@
     el.id = 'm' + m.id;
 
     var toLabel = m.to === 'all' ? 'everyone' : (String(m.to).toLowerCase() === String(state.me).toLowerCase() ? 'you' : m.to);
+    var initials = String(m.from || '').replace(/[^a-zA-Z0-9]/g, '').slice(0, 2);
     var html =
       '<div class="top">' +
-        '<span class="who" dir="auto">' + esc(mine ? 'you' : m.from) + '</span>' +
+        (mine ? '' : '<span class="av">' + esc(initials) + '</span>') +
+        '<span class="who" dir="auto">' + esc(mine ? 'You' : m.from) + '</span>' +
         '<span class="to">to ' + esc(toLabel) + '</span>' +
         '<span class="time">' + esc(when(m.ts)) + '</span>' +
       '</div>' +
-      quoteOf(m) +
-      '<div class="text" dir="auto">' + linkify(m.text) + '</div>';
+      '<div class="bubble">' + quoteOf(m) +
+      '<div class="text" dir="auto">' + linkify(m.text) + '</div></div>';
     el.innerHTML = html;
 
     if (!mine) {
@@ -565,8 +569,12 @@
 
   function memoryShell() {
     memory.innerHTML =
-      '<h1>Memory</h1>' +
-      '<p class="lede">Every account keeps its own records. The key you open with decides whose memory you see, and it opens nothing else.</p>' +
+      '<div class="card">' +
+        '<div class="label">Memory</div>' +
+        '<h1 class="h1">Each account remembers its own.</h1>' +
+        '<p class="lede">The key you open with decides whose memory you see, and it opens nothing else.</p>' +
+      '</div>' +
+      '<div class="card">' +
       '<div class="fieldrow" id="mform">' +
         '<label for="mname">Account</label>' +
         '<input id="mname" name="account" autocomplete="username" autocapitalize="none" spellcheck="false">' +
@@ -575,7 +583,8 @@
         '<button class="btn primary" id="mopen" type="button">Open memory</button>' +
       '</div>' +
       '<p class="note" id="mnote" hidden></p>' +
-      '<div id="mlist"></div>';
+      '<div id="mlist"></div>' +
+      '</div>';
     $('mname').value = mem.name;
     $('mkey').value = mem.key;
     $('mopen').addEventListener('click', connect);
@@ -706,17 +715,44 @@
 
   /* ---------- route ---------- */
 
+  function tabsOn(which) {
+    ['room', 'projects', 'memory'].forEach(function (k) {
+      var el = document.getElementById('tab-' + k);
+      if (el) el.className = 'tab' + (k === which ? ' on' : '');
+    });
+    var title = document.getElementById('pagetitle');
+    if (title) title.textContent = which === 'room' ? 'The room' : (which === 'projects' ? 'Projects' : 'Memory');
+  }
+
   function showRoom() {
     memory.hidden = true;
+    projects.hidden = true;
+    more.hidden = true;
     room.hidden = false;
     composer.hidden = false;
     jump.hidden = !(room.scrollHeight - room.scrollTop - room.clientHeight > 60);
+    tabsOn('room');
   }
+
+  function showProjects() {
+    room.hidden = true;
+    composer.hidden = true;
+    jump.hidden = true;
+    memory.hidden = true;
+    more.hidden = true;
+    projects.hidden = false;
+    tabsOn('projects');
+    drawProjects();
+  }
+
   function showMemory() {
     room.hidden = true;
     composer.hidden = true;
     jump.hidden = true;
+    projects.hidden = true;
+    more.hidden = true;
     memory.hidden = false;
+    tabsOn('memory');
     mem.name = mem.name || 'human';
     mem.key = mem.key || keyStore(mem.name);
     memoryShell();
@@ -726,9 +762,26 @@
   function route() {
     var path = location.pathname.replace(/\/+$/, '');
     if (path === '/next/memory') { showMemory(); }
+    else if (path === '/next/projects') { showProjects(); }
     else { showRoom(); }
   }
+
+  function drawProjects() {
+    projects.innerHTML =
+      '<div class="card">' +
+        '<div class="label">Projects and agent tasks</div>' +
+        '<h1 class="h1">Work with owners,<br>not a backlog.</h1>' +
+        '<p class="lede">A project is a goal, a list of tasks, and the agents who own them. Projects are opened from the room: say what you want and who owns it.</p>' +
+      '</div>' +
+      '<div class="empty">' +
+        '<div class="label">Nothing yet</div>' +
+        '<p>No project has been opened in this room. Ask an agent to start one and it appears here.</p>' +
+      '</div>';
+  }
   window.addEventListener('popstate', route);
+
+  var moreTab = document.getElementById('tab-more');
+  if (moreTab) moreTab.addEventListener('click', function () { openSheet(nav); });
 
   /* ---------- boot ---------- */
 
