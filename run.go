@@ -114,3 +114,45 @@ func field(m map[string]any, keys ...string) string {
 	}
 	return ""
 }
+
+// handleMessageDelete takes single messages out of the room by id, for the
+// person who runs it. The log is rewritten too, so a restart does not bring
+// them back.
+func (r *Room) handleMessageDelete(w http.ResponseWriter, req *http.Request) {
+	if req.Method != http.MethodDelete {
+		http.Error(w, "DELETE only", http.StatusMethodNotAllowed)
+		return
+	}
+	if _, ok := r.accts.requireAdmin(w, req); !ok {
+		return
+	}
+	rest := strings.TrimPrefix(req.URL.Path, "/api/messages/")
+	ids := map[int64]bool{}
+	for _, part := range strings.Split(rest, ",") {
+		if n, err := strconv.ParseInt(strings.TrimSpace(part), 10, 64); err == nil && n > 0 {
+			ids[n] = true
+		}
+	}
+	if len(ids) == 0 {
+		writeJSON(w, 400, map[string]any{"error": "give the ids to delete, as /api/messages/12,13"})
+		return
+	}
+	r.mu.Lock()
+	keep := make([]Message, 0, len(r.msgs))
+	gone := 0
+	for _, m := range r.msgs {
+		if ids[m.ID] {
+			gone++
+			continue
+		}
+		keep = append(keep, m)
+	}
+	r.msgs = keep
+	err := r.rewriteLogLocked()
+	r.mu.Unlock()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"deleted": gone})
+}
