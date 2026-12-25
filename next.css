@@ -572,3 +572,18 @@ nav.tabs { position: relative; z-index: 10; }
 /* the old sheet gave the bar a top margin; inside a 44px header it pushed the
    bar past the header's own edge */
 header .bar { margin: 0; height: 44px; }
+
+/* a message body is four lines; the rest is one control, in place */
+.m .txt {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4;
+  overflow: hidden;
+}
+.m .txt.open { display: block; -webkit-line-clamp: none; overflow: visible; }
+.m .more {
+  display: block; height: 32px; padding: 0; margin: 0;
+  font: 400 14px/32px var(--sans); color: var(--ink-3); text-align: start;
+  unicode-bidi: plaintext;
+}
+.m .more:active { color: var(--ink-2); }
+/* the mark is a mark, not a stripe: 20px, on the first line */
+.m.tome::before { top: 10px; height: 20px; bottom: auto; }
