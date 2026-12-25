@@ -317,7 +317,7 @@ code, .code { font: 400 12px/18px var(--mono); color: var(--ink-2); }
 #side { display: none; }
 @media (min-width: 900px) {
   #side {
-    display: flex; flex-direction: column; min-height: 0;
+    display: flex; flex-direction: column; min-height: 0; height: 100dvh; overflow: hidden;
     grid-column: 1; grid-row: 1 / span 3;
     background: var(--canvas); border-right: 1px solid var(--hair);
   }
@@ -329,7 +329,7 @@ code, .code { font: 400 12px/18px var(--mono); color: var(--ink-2); }
   .pagenav a:hover { background: rgba(255, 255, 255, 0.03); color: var(--ink-2); }
   .pagenav a.on { background: var(--raised); color: var(--ink); }
   .sidelist { flex: 1 1 auto; overflow-y: auto; min-height: 0; padding: 8px; }
-  .sideadd { margin: 8px; flex: none; }
+  .sideadd { margin: 8px 8px 16px; flex: none; }
   header.top, nav.tabs, #chats { display: none !important; }
   .screen { grid-column: 2; grid-row: 1 / span 2; }
   .composer { grid-column: 2; grid-row: 3; }
