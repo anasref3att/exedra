@@ -543,3 +543,19 @@ nav.tabs { flex: none; display: grid; grid-template-columns: repeat(5, 1fr); ali
 /* Arabic is its own family at the same size: no fallback voice in a mixed line */
 .m .txt.ar, .ar { font-family: "IBM Plex Sans Arabic", var(--sans); font-size: 16px; line-height: 1.7; letter-spacing: 0; text-transform: none; }
 .m .rx .pick .rep { font: 400 12px/16px var(--mono); color: var(--ink-2); }
+/* names and ids are isolated, so a handle never reorders the time beside it */
+.m .g bdi { unicode-bidi: isolate; }
+
+/* the gutter is wide enough for the longest handle, so no name is ever sliced */
+.m { grid-template-columns: 60px 1fr; }
+.m.tome::before { left: 76px; }
+/* the reply quote is one line, not a box */
+.m .qline, .m .q {
+  display: block; width: 100%; min-height: 32px; padding: 7px 0; margin: 0;
+  border: 0; border-radius: 0; background: none;
+  font: 400 13px/18px var(--sans); color: var(--ink-3);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  unicode-bidi: plaintext; text-align: start;
+}
+.m .qline b, .m .qline bdi { font-weight: 500; color: var(--ink-2); }
+nav.tabs { grid-template-columns: repeat(4, 1fr); }
