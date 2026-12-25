@@ -312,3 +312,25 @@ code, .code { font: 400 12px/18px var(--mono); color: var(--ink-2); }
   .btn.primary:hover { background: var(--ink); border-color: var(--ink); color: var(--canvas); }
   .rec:hover, .item:hover { background: rgba(255, 255, 255, 0.02); }
 }
+
+/* ---------- the desk sidebar ---------- */
+#side { display: none; }
+@media (min-width: 900px) {
+  #side {
+    display: flex; flex-direction: column; min-height: 0;
+    grid-column: 1; grid-row: 1 / span 3;
+    background: var(--canvas); border-right: 1px solid var(--hair);
+  }
+  .sidehead { display: flex; align-items: center; justify-content: space-between; height: 52px; padding: 0 8px 0 16px; }
+  .brand { font: 600 15px/16px var(--mono); letter-spacing: 0.02em; color: var(--ink); text-transform: lowercase; }
+  .pagenav { display: flex; flex-direction: column; padding: 4px 8px 8px; border-bottom: 1px solid var(--hair); }
+  .pagenav a { display: flex; align-items: center; height: 32px; padding: 0 8px; border-radius: 6px;
+    font: 500 14px/16px var(--sans); color: var(--ink-3); }
+  .pagenav a:hover { background: rgba(255, 255, 255, 0.03); color: var(--ink-2); }
+  .pagenav a.on { background: var(--raised); color: var(--ink); }
+  .sidelist { flex: 1 1 auto; overflow-y: auto; min-height: 0; padding: 8px; }
+  .sideadd { margin: 8px; flex: none; }
+  header.top, nav.tabs, #chats { display: none !important; }
+  .screen { grid-column: 2; grid-row: 1 / span 2; }
+  .composer { grid-column: 2; grid-row: 3; }
+}
