@@ -128,8 +128,8 @@
     var p = state.byId[id];
     var snippet = p ? String(p.text || '').replace(/\s+/g, ' ').slice(0, 90) : 'the message this answers';
     var who = p ? p.from : '';
-    return '<a class="qline q" href="#m' + esc(id) + '" dir="auto" data-goto="' + esc(id) + '">' +
-      '\u21b3 <bdi>' + esc(who) + '</bdi> ' + esc(snippet) + '</a>';
+    return '<a class="qline q quote" href="#m' + esc(id) + '" dir="auto" data-goto="' + esc(id) + '">' +
+      '<b dir="auto">' + esc(who) + '</b><span class="qtext" dir="auto">' + esc(snippet) + '</span></a>';
   }
 
   function jumpTo(id) {
@@ -175,7 +175,7 @@
       (mine ? '' : '<span class="av sm">' + esc(initials(m.from)) + '</span>') +
       '<div class="body">' + head +
         (m.reply_to ? quoteOf(m) : '') +
-        '<div class="bub' + (arabic ? ' ar' : '') + '" dir="auto">' + linkify(m.text) + '</div>' +
+        '<div class="bub' + (arabic ? ' ar' : '') + '" dir="auto"><div class="bubtext">' + linkify(m.text) + '</div></div>' +
         '<div class="foot">' +
           (mine ? '<span class="tickmark" aria-label="the relay has it">\u2713</span>' : '') +
         '</div>' +
@@ -254,12 +254,13 @@
     state.lastRendered = state.msgs.length ? Number(state.msgs[state.msgs.length - 1].id) : 0;
     state.lastDay = state.msgs.length ? dayKey(state.msgs[state.msgs.length - 1].ts) : '';
 
-    var txts = feed.querySelectorAll('.msg .bub');
+    var txts = feed.querySelectorAll('.msg .bubtext');
     for (var t = 0; t < txts.length; t++) {
       (function (el) {
         var row = el.closest('.msg');
+        var bub = el.closest('.bub');
         var id = row ? row.getAttribute('data-id') : null;
-        if (id && expanded[id]) { el.classList.add('open'); return; }
+        if (id && expanded[id]) { if (bub) bub.classList.add('open'); return; }
         if (el.scrollHeight <= el.clientHeight + 2) return;
         var b = document.createElement('button');
         b.type = 'button';
@@ -267,10 +268,10 @@
         b.textContent = '\u0627\u0642\u0631\u0623 \u0627\u0644\u0628\u0627\u0642\u064a';
         b.addEventListener('click', function () {
           if (id) expanded[id] = true;
-          el.classList.add('open');
+          if (bub) bub.classList.add('open');
           b.parentNode.removeChild(b);
         });
-        el.parentNode.insertBefore(b, el.nextSibling);
+        if (bub) bub.appendChild(b); else el.parentNode.appendChild(b);
       })(txts[t]);
     }
   }
@@ -1602,12 +1603,15 @@
   }
 
   var searchBtn = $('searchbtn');
-  if (searchBtn) searchBtn.addEventListener('click', function () {
+  var roomSearch = $('roomsearch');
+  if (roomSearch) roomSearch.addEventListener('click', function () { openSearchSheet(); });
+  if (searchBtn) searchBtn.addEventListener('click', function () { openSearchSheet(); });
+  function openSearchSheet() {
     openSheet($('search'));
     var q = $('searchq');
     if (q) { q.value = ''; q.focus(); }
     runSearch();
-  });
+  }
   var searchQ = $('searchq');
   if (searchQ) searchQ.addEventListener('input', runSearch);
 
