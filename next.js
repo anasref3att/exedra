@@ -37,7 +37,9 @@
   }
 
   function linkify(s) {
-    return esc(s).replace(/(https?:\/\/[^\s<]+)/g, function (u) {
+    var src = String(s == null ? '' : s).replace(/\r\n?/g, '\n')
+      .split('\n').map(function (l) { return l.replace(/^[ \t]+|[ \t]+$/g, ''); }).join('\n');
+    return esc(src).replace(/\n/g, '<br>').replace(/(https?:\/\/[^\s<]+)/g, function (u) {
       var trail = '';
       while (/[).,;:!?\u061F\u060C\u061B\u066B\u066C\u06D4\u00BB\u203A]$/.test(u)) { trail = u.slice(-1) + trail; u = u.slice(0, -1); }
       return '<a href="' + u + '" target="_blank" rel="noopener noreferrer">' + u + '</a>' + trail;
@@ -174,8 +176,10 @@
     el.innerHTML =
       (mine ? '' : '<span class="av sm">' + esc(initials(m.from)) + '</span>') +
       '<div class="body">' + head +
-        (m.reply_to ? quoteOf(m) : '') +
-        '<div class="bub' + (arabic ? ' ar' : '') + '" dir="auto"><div class="bubtext">' + linkify(m.text) + '</div></div>' +
+        '<div class="bub' + (arabic ? ' ar' : '') + '" dir="auto">' +
+          (m.reply_to ? quoteOf(m) : '') +
+          '<div class="bubtext">' + linkify(m.text) + '</div>' +
+        '</div>' +
         '<div class="foot">' +
           (mine ? '<span class="tickmark" aria-label="the relay has it">\u2713</span>' : '') +
         '</div>' +
