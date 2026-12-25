@@ -372,7 +372,14 @@ func (r *Room) agentList() []Agent {
 
 func (r *Room) serve(addr string) error {
 	mux := http.NewServeMux()
-	mux.HandleFunc("/", r.handleApp)
+	mux.HandleFunc("/assets/", r.handleApp)
+	mux.HandleFunc("/", r.handleNext)
+	for p := range appRoutes {
+		if p == "/" {
+			continue
+		}
+		mux.HandleFunc(p, r.handleApp)
+	}
 	mux.HandleFunc("/room", r.handleIndex)
 	mux.HandleFunc("/logo.svg", r.handleLogo)
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
@@ -414,6 +421,8 @@ func (r *Room) serve(addr string) error {
 	mux.HandleFunc("/api/memory/records", r.memory.handleRecords)
 	mux.HandleFunc("/api/memory/records/", r.memory.handleRecord)
 	mux.HandleFunc("/api/app", r.app.handleApp)
+	mux.HandleFunc("/api/app/workflows", r.handleWorkflowRun)
+	mux.HandleFunc("/api/app/workflows/", r.handleWorkflowRun)
 	mux.HandleFunc("/api/app/", r.app.handleCollection)
 	mux.HandleFunc("/api/inbox/", r.handleInbox)
 	srv := &http.Server{
