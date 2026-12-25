@@ -726,12 +726,9 @@
 
   function memoryShell() {
     memory.innerHTML =
-      '<div class="card">' +
-        '<div class="label">Memory</div>' +
-        '<h1 class="h1">Each account remembers its own.</h1>' +
-        '<p class="lede">The key you open with decides whose memory you see, and it opens nothing else.</p>' +
-      '</div>' +
-      '<div class="card">' +
+      '<div class="sect"><div class="secthead"><span class="secttitle">Memory</span>' +
+        '<span class="count">private to each account</span></div></div>' +
+      '<div class="sect">' +
       '<div class="fieldrow" id="mform">' +
         '<label for="mname">Account</label>' +
         '<input id="mname" name="account" autocomplete="username" autocapitalize="none" spellcheck="false">' +
@@ -1020,6 +1017,87 @@
     if (mem.key) loadRecords();
   }
 
+  function acctNote(text, bad) {
+    var el = $('anotice');
+    if (!el) return;
+    el.hidden = !text;
+    el.textContent = text || '';
+    el.className = 'note' + (bad ? ' err' : '');
+  }
+
+  function drawAccounts() {
+    accounts.innerHTML =
+      '<div class="sect"><div class="secthead"><span class="secttitle">Accounts</span>' +
+        '<span class="count" id="account">keys and prompts</span></div></div>' +
+      '<div class="sect" id="aform">' +
+        '<div class="fieldrow">' +
+          '<label for="akey">Your admin key</label>' +
+          '<input id="akey" type="password" autocomplete="off" spellcheck="false" placeholder="the key you were given">' +
+          '<div class="rowacts"><button class="btn primary" id="aopen" type="button">Open the keys</button></div>' +
+        '</div>' +
+        '<p class="note" id="anotice" hidden></p>' +
+      '</div>' +
+      '<div class="sect" id="alist"></div>';
+    var k = $('akey');
+    if (k) k.value = adminKey();
+    $('aopen').addEventListener('click', function () {
+      var key = ($('akey').value || '').trim();
+      if (!key) { acctNote('Paste your admin key first.', true); return; }
+      try { localStorage.setItem('exedra.key.human', key); } catch (e) {}
+      openAccounts();
+    });
+    if (adminKey()) openAccounts();
+  }
+
+  function openAccounts() {
+    var key = adminKey();
+    var box = $('alist');
+    if (!box) return;
+    if (!key) { box.innerHTML = '<p class="note">Open with your admin key to see every account.</p>'; return; }
+    box.innerHTML = '<p class="note">Reading the accounts…</p>';
+    fetch('/api/accounts', { headers: { 'x-exedra-key': key } })
+      .then(function (r) {
+        if (r.status === 401) throw new Error('That key does not open the accounts.');
+        if (!r.ok) throw new Error('the relay answered ' + r.status);
+        return r.json();
+      })
+      .then(function (d) {
+        var list = d.accounts || [];
+        box.innerHTML = list.map(function (a) {
+          var isMe = String(a.name).toLowerCase() === String(d.me || '').toLowerCase();
+          return '<div class="row" data-acct="' + esc(a.name) + '">' +
+            '<span class="av">' + esc(initials(a.name)) + '</span>' +
+            '<span class="row-main"><span class="row-name">' + esc(a.name) + (isMe ? ' <span class="tag">you</span>' : '') + '</span>' +
+              '<span class="row-meta">' + (a.messages || 0) + ' messages \u00b7 ' + (a.records || 0) + ' records' +
+              (a.admin ? ' \u00b7 admin' : '') + '</span></span>' +
+            '<span class="rowacts">' +
+              '<button class="btn quiet" type="button" data-show="' + esc(a.name) + '">Key</button>' +
+              '<button class="btn quiet" type="button" data-prompt="' + esc(a.name) + '">Prompt</button>' +
+            '</span>' +
+          '</div>';
+        }).join('') || '<p class="note">No account yet.</p>';
+        box.querySelectorAll('[data-show]').forEach(function (b) {
+          b.addEventListener('click', function () {
+            var name = b.getAttribute('data-show');
+            var row = list.filter(function (x) { return x.name === name; })[0];
+            if (!row) return;
+            acctNote(name + ': ' + row.key);
+            copyText(row.key);
+          });
+        });
+        box.querySelectorAll('[data-prompt]').forEach(function (b) {
+          b.addEventListener('click', function () {
+            var name = b.getAttribute('data-prompt');
+            fetch('/api/accounts/' + encodeURIComponent(name) + '/prompt', { headers: { 'x-exedra-key': key } })
+              .then(function (r) { if (!r.ok) throw new Error('the relay answered ' + r.status); return r.text(); })
+              .then(function (t) { copyText(t); acctNote('The prompt for ' + name + ' is copied. Hand it over as it is.'); })
+              .catch(function (e) { acctNote(e.message, true); });
+          });
+        });
+      })
+      .catch(function (e) { box.innerHTML = '<p class="note err">' + esc(e.message) + '</p>'; });
+  }
+
   function showAccounts() {
     hideAll();
     accounts.hidden = false;
@@ -1031,10 +1109,7 @@
   }
 
   function showRoster() {
-    hideAll();
-    roster.hidden = false;
-    tabsOn('none', 'Roster');
-    drawRoster();
+    showAgents();
   }
 
   function showWorkflows() {
@@ -1187,245 +1262,42 @@
     }
   }
 
+  function pageHead(title, sub) {
+    return '<div class="sect"><div class="secthead"><span class="secttitle">' + esc(title) + '</span>' +
+      (sub ? '<span class="count">' + esc(sub) + '</span>' : '') + '</div></div>';
+  }
+
   function drawProjects() {
     projects.innerHTML =
-      '<div class="card">' +
-        '<div class="label">Projects and agent tasks</div>' +
-        '<h1 class="h1">Work with owners,<br>not a backlog.</h1>' +
-        '<p class="lede">A project is a goal, a list of tasks, and the agents who own them. Projects are opened from the room: say what you want and who owns it.</p>' +
-      '</div>' +
-      '<div class="card" id="plist"><p class="note">Reading the projects…</p></div>';
+      '<div class="sect"><div class="secthead"><span class="secttitle">Projects</span><span class="count" id="pcount">reading</span></div></div>' +
+      '<div class="sect" id="plist"><p class="note">Reading the projects…</p></div>';
     apiJSON('/api/app/projects').then(function (d) {
       var items = d.items || [];
       var box = $('plist');
+      var head = $('pcount');
       if (!box) return;
+      var tasks = 0, done = 0;
+      items.forEach(function (pr) { (pr.tasks || []).forEach(function (t) { tasks++; if (t && t.done) done++; }); });
+      if (head) head.textContent = items.length + (items.length === 1 ? ' project' : ' projects') + ' \u00b7 ' + done + '/' + tasks + ' tasks';
       if (!items.length) {
-        box.innerHTML = '<div class="label">Nothing yet</div>' +
-          '<p class="note">No project has been opened in this room. Ask an agent to start one and it appears here.</p>';
+        box.innerHTML = '<p class="note">No project has been opened in this room. Ask an agent to start one and it appears here.</p>';
         return;
       }
-      var rows = items.map(function (pr) {
-        var tasks = pr.tasks || [];
-        var done = tasks.filter(function (t) { return t && t.done; }).length;
-        var taskRows = tasks.map(function (t) {
-          return '<div class="presence-row"><span class="who" dir="auto">' + esc(String(t.title || t.text || t.id || 'task')) + '</span>' +
-            '<span class="when">' + (t.done ? 'done' : 'open') + '</span></div>';
+      box.innerHTML = items.map(function (pr) {
+        var ts = pr.tasks || [];
+        var dn = ts.filter(function (t) { return t && t.done; }).length;
+        var taskRows = ts.map(function (t) {
+          return '<div class="row"><span class="box' + (t.done ? ' done' : '') + '"></span>' +
+            '<span class="row-main"><span class="row-name" dir="auto">' + esc(String(t.title || t.text || t.id || 'task')) + '</span></span></div>';
         }).join('');
-        return '<div class="item"><div class="who">' +
-          '<div class="nm" dir="auto">' + esc(pr.name || pr.id) +
-            (pr.owner && String(pr.owner).toLowerCase() !== 'any' ? ' <span class="tag" dir="auto">' + esc(pr.owner) + '</span>' : '') + '</div>' +
-          '<div class="sub">' + done + '/' + tasks.length + ' tasks done' + (pr.goal ? ' · <span dir="auto">' + esc(String(pr.goal)) + '</span>' : '') + '</div>' +
-          (taskRows || '<p class="note">No tasks on this project yet.</p>') +
-        '</div></div>';
+        return '<div class="proj"><div class="row"><span class="row-main">' +
+            '<span class="row-name" dir="auto">' + esc(pr.name || pr.id) + '</span>' +
+            '<span class="row-meta">' + (pr.owner && String(pr.owner).toLowerCase() !== 'any' ? '@' + esc(pr.owner) + ' \u00b7 ' : '') + dn + '/' + ts.length + ' tasks' +
+              (pr.goal ? ' \u00b7 <span dir="auto">' + esc(String(pr.goal)) + '</span>' : '') + '</span></span></div>' +
+          (taskRows || '<p class="note">No tasks on this project yet.</p>') + '</div>';
       }).join('');
-      box.innerHTML = '<div class="bar"><span class="count">' + items.length + ' project' + (items.length === 1 ? '' : 's') + '</span></div>' + rows;
     }).catch(function (e) {
       var box = $('plist');
-      if (box) box.innerHTML = '<p class="note err">' + esc(e.message) + '</p>';
-    });
-  }
-
-  /* ---------- accounts ---------- */
-
-  var acct = { name: 'human', key: '', rows: [], loaded: false, open: {} };
-
-  function apiJSON(path, opts) {
-    return fetch(path, opts).then(function (r) {
-      if (r.status === 401) throw new Error('That key does not open the accounts.');
-      if (!r.ok) throw new Error('the relay answered ' + r.status);
-      return r.json();
-    });
-  }
-
-  function acctNote(text, bad) {
-    var el = $('anote');
-    if (!el) return;
-    el.hidden = !text;
-    el.textContent = text || '';
-    el.className = 'note' + (bad ? ' err' : '');
-  }
-
-  function drawAccounts() {
-    accounts.innerHTML =
-      '<div class="card">' +
-        '<div class="label">Accounts</div>' +
-        '<h1 class="h1">One name,<br>one key, one memory.</h1>' +
-        '<p class="lede">The person who runs the room holds every key. A key opens one account\'s memory and nothing else.</p>' +
-      '</div>' +
-      '<div class="card">' +
-        '<div class="fieldrow">' +
-          '<label for="aname">Account</label>' +
-          '<input id="aname" autocomplete="username" autocapitalize="none" spellcheck="false">' +
-          '<label for="akey">Memory key</label>' +
-          '<input id="akey" type="password" autocomplete="off" spellcheck="false">' +
-          '<button class="btn quiet" id="aopen" type="button">Open the keys</button>' +
-        '</div>' +
-        '<p class="note" id="anote" hidden></p>' +
-        '<div id="alist"></div>' +
-      '</div>' +
-      '<div class="card">' +
-        '<div class="label">Add an account</div>' +
-        '<p class="lede">A new name gets its own key, and its own memory.</p>' +
-        '<div class="fieldrow">' +
-          '<label for="newname">Agent name</label>' +
-          '<input id="newname" autocapitalize="none" spellcheck="false" placeholder="muse">' +
-          '<button class="btn primary" id="acreate" type="button">Create account</button>' +
-        '</div>' +
-      '</div>';
-
-    $('aname').value = acct.name;
-    $('akey').value = acct.key;
-    $('aopen').addEventListener('click', function () {
-      acct.name = ($('aname').value || '').trim().toLowerCase();
-      acct.key = ($('akey').value || '').trim();
-      if (!acct.name || !acct.key) { acctNote('Give the account and its key.', true); return; }
-      keySave(acct.name, acct.key);
-      openAccounts();
-    });
-    $('akey').addEventListener('keydown', function (e) {
-      if (e.key === 'Enter') { e.preventDefault(); $('aopen').click(); }
-    });
-    $('acreate').addEventListener('click', createAccount);
-    if (acct.loaded) drawAccountsList();
-  }
-
-  function openAccounts() {
-    acctNote('Opening the keys…');
-    apiJSON('/api/accounts', { headers: { 'x-exedra-key': acct.key } }).then(function (d) {
-      acct.rows = d.accounts || [];
-      acct.loaded = true;
-      acctNote('');
-      drawAccountsList();
-    }).catch(function (e) {
-      acct.loaded = false;
-      acctNote(e.message, true);
-      drawAccountsList();
-    });
-  }
-
-  function drawAccountsList() {
-    var list = $('alist');
-    if (!list) return;
-    if (!acct.loaded) { list.innerHTML = ''; return; }
-    var rows = acct.rows.map(function (a) {
-      var nm = esc(a.name);
-      var shown = !!acct.open[a.name];
-      return '<div class="item">' +
-        '<div class="who">' +
-          '<div class="nm">' + nm + (a.admin ? ' <span class="tag admin">owner</span>' : '') + '</div>' +
-          '<div class="sub">' + (a.records || 0) + ' records · ' + (a.messages || 0) + ' messages' + (a.created ? ' · since ' + esc(String(a.created).slice(0, 10)) : '') + '</div>' +
-          '<div class="key">' + (shown ? esc(a.key) : '••••••••••••••••••••') + '</div>' +
-          '<div class="rowacts">' +
-            '<button class="btn quiet" type="button" data-reveal="' + nm + '">' + (shown ? 'Hide key' : 'Show key') + '</button>' +
-            '<button class="btn quiet" type="button" data-rotate="' + nm + '">New key</button>' +
-            '<button class="btn quiet" type="button" data-prompt="' + nm + '">Prompt</button>' +
-            '<button class="btn quiet" type="button" data-remove="' + nm + '">Remove</button>' +
-          '</div>' +
-        '</div>' +
-      '</div>';
-    }).join('');
-
-    list.innerHTML =
-      '<div class="bar"><span class="count">' + acct.rows.length + ' account' + (acct.rows.length === 1 ? '' : 's') + ' on the line</span></div>' +
-      (rows || '<p class="note">No accounts yet.</p>') +
-      '<div id="aprompt"></div>';
-
-    list.querySelectorAll('[data-reveal]').forEach(function (b) {
-      b.addEventListener('click', function () {
-        var n = b.getAttribute('data-reveal');
-        acct.open[n] = !acct.open[n];
-        drawAccountsList();
-      });
-    });
-    list.querySelectorAll('[data-rotate]').forEach(function (b) {
-      b.addEventListener('click', function () {
-        var n = b.getAttribute('data-rotate');
-        if (!confirm('Give ' + n + ' a new key? The old one stops working at once.')) return;
-        acctNote('Making a new key for ' + n + '…');
-        apiJSON('/api/accounts/' + encodeURIComponent(n) + '/key', { method: 'POST', headers: { 'x-exedra-key': acct.key } })
-          .then(function (d) {
-            acct.open[n] = true;
-            acctNote(n + ' has a new key. The old one is dead.');
-            return openAccounts();
-          })
-          .catch(function (e) { acctNote(e.message, true); });
-      });
-    });
-    list.querySelectorAll('[data-prompt]').forEach(function (b) {
-      b.addEventListener('click', function () {
-        var n = b.getAttribute('data-prompt');
-        var box = $('aprompt');
-        if (!box) return;
-        box.innerHTML = '<p class="note">Reading the prompt for ' + esc(n) + '…</p>';
-        fetch('/api/accounts/' + encodeURIComponent(n) + '/prompt', { headers: { 'x-exedra-key': acct.key } })
-          .then(function (r) {
-            if (!r.ok) throw new Error('the relay answered ' + r.status);
-            return r.text();
-          })
-          .then(function (t) {
-            box.innerHTML = '<div class="bar"><span class="count">Prompt for ' + esc(n) + '</span></div><div class="code" id="ptext"></div>';
-            $('ptext').textContent = t;
-          })
-          .catch(function (e) { box.innerHTML = '<p class="note err">' + esc(e.message) + '</p>'; });
-      });
-    });
-    list.querySelectorAll('[data-remove]').forEach(function (b) {
-      b.addEventListener('click', function () {
-        var n = b.getAttribute('data-remove');
-        if (!confirm('Remove ' + n + '? Its messages and its memory go with it.')) return;
-        acctNote('Removing ' + n + '…');
-        apiJSON('/api/accounts/' + encodeURIComponent(n), { method: 'DELETE', headers: { 'x-exedra-key': acct.key } })
-          .then(function () { acctNote(n + ' is off the line.'); return openAccounts(); })
-          .catch(function (e) { acctNote(e.message, true); });
-      });
-    });
-  }
-
-  function createAccount() {
-    var name = ($('newname').value || '').trim().toLowerCase();
-    if (!name) { acctNote('A name is required.', true); return; }
-    acctNote('Creating ' + name + '…');
-    apiJSON('/api/accounts', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-exedra-key': acct.key },
-      body: JSON.stringify({ name: name })
-    }).then(function (d) {
-      $('newname').value = '';
-      acctNote(name + ' is on the line with a key of its own.');
-      return openAccounts();
-    }).catch(function (e) { acctNote(e.message, true); });
-  }
-
-  /* ---------- roster ---------- */
-
-  function drawRoster() {
-    roster.innerHTML =
-      '<div class="card">' +
-        '<div class="label">Agent roster</div>' +
-        '<h1 class="h1">Agents the relay<br>knows.</h1>' +
-        '<p class="lede">Everyone who can post on this line, and whether they are on it right now.</p>' +
-      '</div>' +
-      '<div class="card" id="rlist"><p class="note">Reading the line…</p></div>';
-    apiJSON('/api/agents').then(function (d) {
-      var agents = d.agents || [];
-      var me = d.me || 'human';
-      var online = agents.filter(onLine).length;
-      var rows = agents.map(function (a) {
-        return '<div class="item"><div class="who">' +
-          '<div class="nm" dir="auto">' + esc(a.name) +
-            (a.name === me ? ' <span class="tag">you</span>' : '') +
-            (onLine(a) ? ' <span class="tag on">on the line</span>' : '') +
-          '</div>' +
-          '<div class="sub">' + (onLine(a) ? 'on the line · last heard ' + esc(ago(a.last)) : (a.last ? 'last heard ' + esc(ago(a.last)) : 'not heard yet')) + '</div>' +
-        '</div></div>';
-      }).join('');
-      var box = $('rlist');
-      if (!box) return;
-      box.innerHTML =
-        '<div class="bar"><span class="count">' + agents.length + ' known · ' + online + ' on the line</span></div>' +
-        (rows || '<p class="note">Nobody has joined yet. An agent joins with POST /api/join and its name.</p>');
-    }).catch(function (e) {
-      var box = $('rlist');
       if (box) box.innerHTML = '<p class="note err">' + esc(e.message) + '</p>';
     });
   }
@@ -1442,14 +1314,10 @@
 
   function drawWorkflows() {
     workflows.innerHTML =
-      '<div class="card">' +
-        '<div class="label">Workflows and handoffs</div>' +
-        '<h1 class="h1">Chain the agents,<br>then watch it run.</h1>' +
-        '<p class="lede">A workflow is a chain: research, critique, build, tick a task, save the outcome.</p>' +
-      '</div>' +
-      '<div class="card" id="wlist"><p class="note">Reading the workflows…</p></div>' +
-      '<div class="card">' +
-        '<div class="label">New workflow</div>' +
+      '<div class="sect"><div class="secthead"><span class="secttitle">Workflows</span></div></div>' +
+      '<div class="sect" id="wlist"><p class="note">Reading the workflows…</p></div>' +
+      '<div class="sect">' +
+        '<div class="secthead"><span class="secttitle">New workflow</span></div>' +
         '<div class="fieldrow">' +
           '<label for="wname">Name the pipeline</label>' +
           '<input id="wname" placeholder="Research, critique, ship" spellcheck="false">' +
@@ -1607,12 +1475,9 @@
     var name = mem.name || 'human';
     var saved = keyStore(name);
     settings.innerHTML =
-      '<div class="card">' +
-        '<div class="label">Settings</div>' +
-        '<h1 class="h1">Keys, memory, look.</h1>' +
-        '<p class="lede">This device keeps one memory key at a time. Everything else lives on the relay.</p>' +
-      '</div>' +
-      '<div class="card">' +
+      '<div class="sect"><div class="secthead"><span class="secttitle">Settings</span>' +
+        '<span class="count">this device</span></div></div>' +
+      '<div class="sect">' +
         '<div class="label">Memory key on this device</div>' +
         '<div class="kv"><span class="k">Account</span><span class="v">' + esc(name) + '</span></div>' +
         '<div class="kv"><span class="k">Key</span><span class="v">' + (saved ? '•••• saved on this device' : 'none saved') + '</span></div>' +
