@@ -678,6 +678,16 @@ func (r *Room) handleMessages(w http.ResponseWriter, req *http.Request) {
 	if sr.From == "" {
 		sr.From = r.me
 	}
+	// A post has to prove the account it writes under: the key must be that
+	// account's own. Without this, anyone with the URL can write as any name
+	// on the line, including the person who runs the room.
+	if !r.accts.authorized(sr.From, req.Header.Get("X-Exedra-Key")) {
+		writeJSON(w, 401, map[string]any{
+			"error": "a post must carry x-exedra-key, and it must be the key of the account in from",
+			"from":  sr.From,
+		})
+		return
+	}
 	if sr.Text == "" {
 		http.Error(w, "text is required", http.StatusBadRequest)
 		return
