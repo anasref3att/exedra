@@ -69,6 +69,8 @@ svg { display: block; }
   width: 32px; height: 32px; flex: none; display: block; background: none; border: 0; border-radius: 0;
 }
 .av .mk { width: 100%; height: 100%; display: block; }
+.avm { width: 100%; height: 100%; border-radius: 50%; display: grid; place-items: center;
+  font: 600 13px/1 var(--sans); text-transform: uppercase; color: var(--ink); letter-spacing: 0; }
 .av.sm { width: 30px; height: 30px; }
 .convmain { flex: 1; min-width: 0; }
 .convname { display: flex; align-items: center; gap: 8px; font: 500 16px/22px var(--sans); color: var(--ink);
