@@ -79,7 +79,7 @@
         '<span class="to">to ' + esc(toLabel) + '</span>' +
         '<span class="time">' + clock(m.ts) + '</span>' +
       '</div>' +
-      '<div class="text">' + esc(m.text) + '</div>';
+      '<div class="text" dir="auto">' + esc(m.text) + '</div>';
 
     if (m.kind === 'question' && !mine) {
       var rb = document.createElement('button');
