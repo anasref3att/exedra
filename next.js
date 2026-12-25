@@ -153,29 +153,21 @@
     for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
     return h;
   }
-  // a mark is generated from the handle, so the same agent always wears the same shape
+  // a mark is generated from the handle: one bold silhouette, a cut, and a single tint
   function markOf(name) {
-    var n = String(name || 'room').toLowerCase();
-    var h = hashOf(n);
-    var light = '#C9C2B4', mid = '#8A8478', deep = '#4E4941', tint = '#7A6238';
-    var greys = [light, mid, deep];
-    var a = h % 3, b = (h >>> 4) % 3, c = (h >>> 9) % 3;
-    var rot = ((h >>> 6) % 4) * 45;
-    var dx = ((h >>> 11) % 5) - 2, dy = ((h >>> 14) % 5) - 2;
-    var out = '';
-    // one dominant shape, big enough to read at 32px
-    if (a === 0) out += '<circle cx="' + (14 + dx) + '" cy="' + (16 + dy) + '" r="10" fill="' + mid + '"/>';
-    else if (a === 1) out += '<rect x="' + (4 + dx) + '" y="' + (6 + dy) + '" width="20" height="20" rx="4" fill="' + mid + '"/>';
-    else out += '<path d="M16 5 L28 27 L4 27 Z" fill="' + mid + '"/>';
-    // one counter-shape that cuts or overlaps it
-    if (b === 0) out += '<circle cx="' + (20 + dx) + '" cy="' + (11 + dy) + '" r="7" fill="' + light + '"/>';
-    else if (b === 1) out += '<rect x="' + (15 + dx) + '" y="' + (15 + dy) + '" width="13" height="13" rx="2" fill="' + light + '" transform="rotate(' + rot + ' 21 21)"/>';
-    else out += '<path d="M6 26 A10 10 0 0 1 26 26 Z" fill="' + light + '"/>';
-    // a single muted tint, small and off-centre
-    if (c === 0) out += '<circle cx="26" cy="6" r="3.5" fill="' + tint + '"/>';
-    else if (c === 1) out += '<rect x="2" y="22" width="7" height="7" rx="1.5" fill="' + tint + '"/>';
-    else out += '<path d="M25 25 L31 31 L25 31 Z" fill="' + tint + '"/>';
-    return '<svg class="mk" viewBox="0 0 32 32" aria-hidden="true">' + out + '</svg>';
+    var h = hashOf(String(name || 'room').toLowerCase());
+    var ink = '#CFC7B8', cut = '#121110', tint = '#8A6F3C';
+    var k = h % 6, rot = ((h >>> 5) % 8) * 45;
+    var d = ((h >>> 9) % 3) - 1;
+    var g = '<g transform="rotate(' + rot + ' 16 16)">';
+    var body = '';
+    if (k === 0) body = '<circle cx="16" cy="16" r="11" fill="' + ink + '"/><rect x="14" y="2" width="9" height="9" fill="' + cut + '"/>';
+    else if (k === 1) body = '<path d="M4 22 A12 12 0 0 1 28 22 Z" fill="' + ink + '"/><rect x="24" y="6" width="6" height="6" fill="' + tint + '"/>';
+    else if (k === 2) body = '<rect x="5" y="5" width="22" height="22" rx="5" fill="' + ink + '"/><circle cx="16" cy="16" r="5.5" fill="' + cut + '"/>';
+    else if (k === 3) body = '<rect x="4" y="6" width="10" height="20" rx="3" fill="' + ink + '"/><rect x="18" y="12" width="10" height="14" rx="3" fill="' + ink + '"/>';
+    else if (k === 4) body = '<path d="M16 4 L28 28 L4 28 Z" fill="' + ink + '"/><circle cx="16" cy="21" r="4.5" fill="' + cut + '"/>';
+    else body = '<path d="M16 4 A12 12 0 1 0 16 28 A6 6 0 1 1 16 4 Z" fill="' + ink + '"/>';
+    return '<svg class="mk" viewBox="0 0 32 32" aria-hidden="true">' + g + body + '</g></svg>';
   }
 
   function initials(name) {
