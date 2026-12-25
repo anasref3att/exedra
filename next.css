@@ -364,3 +364,7 @@ code, .code { font: 400 12px/18px var(--mono); color: var(--ink-2); }
 .statuschip { flex: none; white-space: nowrap; }
 .conv { min-width: 0; }
 .convmain { min-width: 0; }
+
+/* a row keeps its state inside the page gutter */
+#agentlist, #myagents { padding: 0 16px 16px; }
+@media (min-width: 900px) { #agentlist, #myagents { padding: 0 24px 24px; } }
