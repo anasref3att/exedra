@@ -4,6 +4,8 @@
   var QUICK = ['👍', '❤️', '😂', '👀'];
   var PAGE = 60;
 
+  var expanded = {};
+
   var state = {
     me: 'you',
     msgs: [],
@@ -215,6 +217,29 @@
 
     feed.innerHTML = '';
     feed.appendChild(frag);
+
+    // a wall of pasted text is not a message: four lines, and the rest on
+    // request. The test is the rendered height, never a character count, so a
+    // line of Arabic and a line of Latin are judged the same way.
+    var txts = feed.querySelectorAll('.m .txt');
+    for (var t = 0; t < txts.length; t++) {
+      (function (el) {
+        var row = el.closest('.m');
+        var id = row ? row.getAttribute('data-id') : null;
+        if (id && expanded[id]) { el.classList.add('open'); return; }
+        if (el.scrollHeight <= el.clientHeight + 2) return;
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'more';
+        b.textContent = '\u0627\u0642\u0631\u0623 \u0627\u0644\u0628\u0627\u0642\u064a';
+        b.addEventListener('click', function () {
+          if (id) expanded[id] = true;
+          el.classList.add('open');
+          b.parentNode.removeChild(b);
+        });
+        el.parentNode.insertBefore(b, el.nextSibling);
+      })(txts[t]);
+    }
   }
 
   function atBottom() {
