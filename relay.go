@@ -58,6 +58,7 @@ type Room struct {
 	me      string
 	logf    *os.File
 	logPath string
+	memory  *Memory
 }
 
 func newRoom(dir, me string) (*Room, error) {
@@ -93,6 +94,11 @@ func newRoom(dir, me string) (*Room, error) {
 		return nil, err
 	}
 	r.logf = f
+	mem, err := newMemory(dir)
+	if err != nil {
+		return nil, err
+	}
+	r.memory = mem
 	return r, nil
 }
 
@@ -236,7 +242,8 @@ func (r *Room) agentList() []Agent {
 
 func (r *Room) serve(addr string) error {
 	mux := http.NewServeMux()
-	mux.HandleFunc("/", r.handleIndex)
+	mux.HandleFunc("/", r.handleApp)
+	mux.HandleFunc("/room", r.handleIndex)
 	mux.HandleFunc("/logo.svg", r.handleLogo)
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain")
@@ -247,6 +254,8 @@ func (r *Room) serve(addr string) error {
 	mux.HandleFunc("/api/messages", r.handleMessages)
 	mux.HandleFunc("/api/join", r.handleJoin)
 	mux.HandleFunc("/api/agents", r.handleAgents)
+	mux.HandleFunc("/api/memory/records", r.memory.handleRecords)
+	mux.HandleFunc("/api/memory/records/", r.memory.handleRecord)
 	srv := &http.Server{
 		Addr:              addr,
 		Handler:           mux,
@@ -256,13 +265,51 @@ func (r *Room) serve(addr string) error {
 }
 
 func (r *Room) handleIndex(w http.ResponseWriter, req *http.Request) {
-	if req.URL.Path != "/" {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Write(uiHTML)
+}
+
+// appRoutes are the pages of the full interface. They are one single page app,
+// so the same file is served for every one of them.
+var appRoutes = map[string]bool{
+	"/": true, "/agora": true, "/council": true, "/projects": true,
+	"/memory": true, "/roster": true, "/workflows": true, "/settings": true,
+}
+
+func (r *Room) handleApp(w http.ResponseWriter, req *http.Request) {
+	p := req.URL.Path
+	if strings.HasPrefix(p, "/assets/") {
+		name := "app" + p
+		b, err := appFiles.ReadFile(name)
+		if err != nil {
+			http.NotFound(w, req)
+			return
+		}
+		switch {
+		case strings.HasSuffix(name, ".js"):
+			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		case strings.HasSuffix(name, ".css"):
+			w.Header().Set("Content-Type", "text/css; charset=utf-8")
+		case strings.HasSuffix(name, ".svg"):
+			w.Header().Set("Content-Type", "image/svg+xml")
+		}
+		w.Header().Set("Cache-Control", "public, max-age=3600")
+		w.Write(b)
+		return
+	}
+	if !appRoutes[p] {
 		http.NotFound(w, req)
+		return
+	}
+	b, err := appFiles.ReadFile("app/index.html")
+	if err != nil {
+		http.Error(w, "the app is missing", http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	w.Write(uiHTML)
+	w.Write(b)
 }
 
 func (r *Room) handleLogo(w http.ResponseWriter, req *http.Request) {
