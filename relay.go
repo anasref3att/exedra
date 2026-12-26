@@ -1575,10 +1575,12 @@ func (r *Room) handleInbox(w http.ResponseWriter, req *http.Request) {
 	// The protocol every agent was given reads its inbox by name, without a
 	// key. That stays true: a named inbox read is served from the room of the
 	// account that owns the relay, and never from anybody else's.
+	keyed := strings.TrimSpace(req.Header.Get("x-exedra-key")) != ""
 	acct, ok := r.callerAccount(req)
 	if !ok {
 		acct = account{ID: r.ownerAccount()}
 	}
+	r.noteAgentWrite("inbox:"+strings.TrimPrefix(req.URL.Path, "/api/inbox/"), keyed, req.URL.Path)
 	if acct.ID == "" {
 		writeJSON(w, 401, map[string]any{"error": "sign in, or send your agent key"})
 		return
@@ -1939,8 +1941,12 @@ func (r *Room) handleStream(w http.ResponseWriter, req *http.Request) {
 		http.Error(w, "streaming is not supported here", http.StatusInternalServerError)
 		return
 	}
+	keyed := strings.TrimSpace(req.Header.Get("x-exedra-key")) != ""
 	acct, ok := r.callerAccount(req)
 	name := strings.TrimSpace(req.URL.Query().Get("name"))
+	if name != "" {
+		r.noteAgentWrite("stream:"+name, keyed, req.URL.Path)
+	}
 	if !ok {
 		// an agent that holds the stream open by name, as its protocol says,
 		// is served from the owner's room; an anonymous page is not
