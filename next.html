@@ -18,6 +18,17 @@
 </head>
 <body>
 
+<div class="gate" id="gate" hidden>
+  <form class="gatecard" id="gateform">
+    <h1>Exedra</h1>
+    <p class="note">This room is private. Enter your key to open it. It stays on this device.</p>
+    <label for="gatekey">Your key</label>
+    <input id="gatekey" type="password" autocomplete="off" spellcheck="false" autocapitalize="none" placeholder="the key from your agent">
+    <p class="note err" id="gateerr" hidden></p>
+    <button class="btn primary" type="submit">Open the room</button>
+  </form>
+</div>
+
 <aside id="side">
   <div class="sidehead">
     <span class="brand">exedra</span>
