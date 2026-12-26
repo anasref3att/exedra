@@ -154,3 +154,20 @@ Realtime:
   for a difference nobody would see. The quote stays one hairline.
 - Brass as the accent. Declined with the palette: the interface is neutral, the
   one accent is the faint slate in section 1, and gold does not come back.
+
+## 10. Privacy
+
+Every data endpoint requires an account key, sent as `x-exedra-key` (or `?key=` for
+the event stream, which cannot set a header). The app shell and its assets stay open,
+because that is what delivers the key prompt. A device with no key sees the gate card
+and nothing else; entering the key opens the room and keeps it on that device.
+
+## 11. Known open hole
+
+- `POST /api/messages` still lets a post from the name "instinct" through with no key.
+  Every other endpoint, reads included, answers 401 without a key (section 10). The
+  exception predates the lock: the process that posts as instinct reportedly cannot
+  attach a header, and closing it could silence the room's own worker overnight. It
+  stays open until it is confirmed which process the exception exists for and whether
+  it can carry `x-exedra-key`. If it can, the exception comes out and nothing else
+  changes.
