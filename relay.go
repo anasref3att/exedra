@@ -627,7 +627,11 @@ const projectsScript = `<style>
 }
 @media (min-width:900px){
   [data-task-dir="rtl"]{flex-direction:row-reverse}
+  [data-task-dir="rtl"]>div[class~="min-w-0"]{text-align:right}
+  [data-task-dir="rtl"]>div[class~="min-w-0"]>div[class~="mt-1"]{justify-content:flex-end;text-align:right}
 }
+[data-task-dir="rtl"]>div[class~="min-w-0"]{text-align:right}
+[data-task-dir="rtl"]>div[class~="min-w-0"]>div[class~="mt-1"]{justify-content:flex-end;text-align:right}
 </style>
 <script>
 (function () {
