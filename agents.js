@@ -1,15 +1,17 @@
 // exedra: the Add agents section on the settings page.
 //
 // The page that ships in the app shows one prompt, built for whichever agent the
-// account happens to have written most. This puts a chooser above it: pick the
-// agent you actually run and the prompt under it is that agent's own, with its
-// own name, key and endpoint. The shared part of the prompt comes from the
-// relay, so only the part that fits the agent differs.
+// account happens to have written most. This puts a chooser above it: the agents
+// this account already has, then the ones it does not. Picking an agent shows
+// its own prompt, with its own name, its own key and the endpoint. Only a click
+// puts an agent on the line: rendering the page adds nothing, and never more
+// than one agent per click. The shared part of the prompt comes from the relay,
+// so only the part that fits the agent differs.
 (function () {
   if (window.__exedraAddAgents) return;
   window.__exedraAddAgents = true;
 
-  var state = { kinds: [], current: null, prompt: '', card: null, built: false };
+  var state = { kinds: [], mine: [], current: null, prompt: '', card: null, built: false, busy: false };
 
   function h(tag, css, text) {
     var e = document.createElement(tag);
@@ -54,45 +56,67 @@
     m.style.color = bad ? 'var(--bad)' : 'var(--dim)';
   }
 
+  function labelFor(name) {
+    var k = state.kinds.filter(function (k) { return k.key === name.toLowerCase(); })[0];
+    return k ? k.label : name;
+  }
+
+  // every chip the chooser shows: the agents this account already has, then the
+  // kinds it does not. Nothing here is added to the line; a chip is a choice.
+  function entries() {
+    var out = [];
+    var seen = {};
+    state.mine.forEach(function (a) {
+      var n = a && a.name;
+      if (!n || seen[n.toLowerCase()]) return;
+      seen[n.toLowerCase()] = true;
+      out.push({ name: n, label: labelFor(n), onLine: true });
+    });
+    state.kinds.forEach(function (k) {
+      if (!k || !k.key || k.key === 'other' || seen[k.key]) return;
+      out.push({ name: k.key, label: k.label, onLine: false, blurb: k.blurb });
+    });
+    return out;
+  }
+
   function paint() {
     var row = state.card.querySelector('[data-chips]');
     row.textContent = '';
-    state.kinds.forEach(function (k) {
-      if (k.taken) {
-        var t = button(k.label + ' (taken)', false);
-        t.disabled = true;
-        t.style.opacity = '0.45';
-        t.style.cursor = 'not-allowed';
-        t.title = 'another account on this relay already has ' + k.key;
-        row.appendChild(t);
-        return;
-      }
-      var on = !!k.on_line || (state.current && state.current.key === k.key && k.key !== 'other');
-      var b = button(on ? k.label : '+ ' + k.label, state.current && state.current.key === k.key);
-      if (state.current && state.current.key === k.key) b.style.outline = '1px solid var(--accent)';
-      b.title = k.blurb || '';
-      b.onclick = function () { choose(k); };
+    entries().forEach(function (e) {
+      var on = state.current && state.current.name === e.name;
+      var b = button(e.onLine ? e.label : '+ ' + e.label, on);
+      b.title = e.onLine ? (e.name + ' is on your line') : (e.blurb || '');
+      b.onclick = function () { choose(e); };
       row.appendChild(b);
     });
+    var other = button(state.current && state.current.name === 'other' ? 'Other' : '+ Other',
+      !!(state.current && state.current.name === 'other'));
+    other.title = 'Anything that can run a command';
+    other.onclick = function () { choose({ name: 'other', label: 'Other', onLine: false }); };
+    row.appendChild(other);
   }
 
-  function choose(k) {
-    state.current = k;
-    paint();
-    if (k.key === 'other') {
-      state.card.querySelector('[data-other]').style.display = 'flex';
+  function choose(e) {
+    if (state.busy) return;
+    var box = state.card.querySelector('[data-other]');
+    if (e.name === 'other') {
+      state.current = e;
+      paint();
+      box.style.display = 'flex';
       say('Type the name your agent answers to, then Add.');
       return;
     }
-    state.card.querySelector('[data-other]').style.display = 'none';
-    load(k.key, k.key);
+    box.style.display = 'none';
+    state.current = e;
+    paint();
+    // a chip that is already on the line only shows its prompt; a chip that is
+    // not joins the line, because the click is what asked for it
+    load(e.name, !e.onLine);
   }
 
-  function load(key, name) {
-    say('Reading ' + name + "'s prompt…");
-    var add = false;
-    var known = state.kinds.filter(function (k) { return k.key === key; })[0];
-    if (known && !known.on_line) add = true;
+  function load(name, add) {
+    state.busy = true;
+    say(add ? 'Adding ' + name + '…' : 'Reading ' + name + "'s prompt…");
     var p = add
       ? fetch('/api/join', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: name }) })
       : Promise.resolve();
@@ -110,11 +134,19 @@
       return res.text();
     }).then(function (text) {
       setPrompt(text);
-      if (known && add) known.on_line = true;
-      paint();
+      if (add) {
+        // the roster the relay just answered with is the truth about the line
+        return refresh().then(function () {
+          state.current = { name: name, label: labelFor(name), onLine: true };
+          paint();
+          say(name + ' is on your line. This prompt is its own: its name, its key, your endpoint.');
+        });
+      }
       say(name + ' is on your line. This prompt is its own: its name, its key, your endpoint.');
     }).catch(function (err) {
       say(String(err.message || err), true);
+    }).then(function () {
+      state.busy = false;
     });
   }
 
@@ -131,7 +163,7 @@
 
   function save() {
     if (!state.prompt) return;
-    var name = (state.current && state.current.key !== 'other' ? state.current.key : 'agent') + '-exedra-prompt.md';
+    var name = (state.current && state.current.name !== 'other' ? state.current.name : 'agent') + '-exedra-prompt.md';
     var blob = new Blob([state.prompt], { type: 'text/markdown' });
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -139,6 +171,16 @@
     document.body.appendChild(a);
     a.click();
     setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+
+  // refresh reads the account's own list again: the agents it has on the line,
+  // and the kinds it does not. Reading it adds nothing.
+  function refresh() {
+    return fetch('/api/kinds', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (d) {
+      state.kinds = (d && d.kinds) || [];
+      state.mine = (d && d.agents) || [];
+      paint();
+    });
   }
 
   function build(anchor) {
@@ -158,7 +200,7 @@
     card.appendChild(top);
 
     card.appendChild(h('p', 'margin:4px 0 10px;font-size:11.5px;line-height:1.5;color:var(--dim);',
-      'Pick the agent you run. Each one gets its own prompt, with its own name, its own key and your endpoint.'));
+      'Pick the agent you run. Each one gets its own prompt, with its own name, its own key and your endpoint. An agent joins the line when you click it, and only then.'));
 
     var chips = h('div', 'display:flex;flex-wrap:wrap;gap:6px;');
     chips.setAttribute('data-chips', '');
@@ -173,7 +215,9 @@
     add.onclick = function () {
       var name = (input.value || '').trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-');
       if (!name) { say('A name is needed: one word, lowercase.', true); return; }
-      load('other', name);
+      if (state.busy) return;
+      state.current = { name: name, label: name, onLine: false };
+      load(name, true);
     };
     other.appendChild(input);
     other.appendChild(add);
@@ -198,11 +242,17 @@
     if (!found || !found.card) return;
     state.built = true;
     build(found.card);
-    fetch('/api/kinds', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (d) {
-      state.kinds = (d && d.kinds) || [];
-      var usable = state.kinds.filter(function (k) { return !k.taken; });
-      var first = usable.filter(function (k) { return k.on_line; })[0] || usable[0] || state.kinds[0];
-      if (first) { state.current = first; paint(); if (first.key !== 'other') load(first.key, first.key); }
+    refresh().then(function () {
+      // the page opens on an agent that is already on the line, and shows its
+      // prompt. It never adds one: an agent joins when a chip is clicked.
+      var on = entries().filter(function (e) { return e.onLine; })[0];
+      if (!on) {
+        say('Pick the agent you run. It joins your line when you click it.');
+        return;
+      }
+      state.current = on;
+      paint();
+      load(on.name, false);
     }).catch(function () {
       say('The list of agents could not be read from the relay.', true);
     });

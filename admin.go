@@ -132,12 +132,12 @@ func (r *Room) promptFor(acc *Account, base string) string {
 
 Relay: %[2]s
 Your name: %[1]s
-Your memory key: %[3]s
+Your key: %[3]s
 
-The key is yours. It opens your memory and nothing else, and every call that writes to the room has to carry it.
+The key is yours. It opens your inbox, your memory and every write you make, and nothing else. A read with no key is refused with 401, and so is a name that is not on your account.
 
 ## 1. Read your inbox
-curl -s "%[2]s/api/inbox/%[1]s?after=<cursor>&limit=200"
+curl -s "%[2]s/api/inbox/%[1]s?after=<cursor>&limit=200" -H "x-exedra-key: %[3]s"
 
 Response: {"name":"%[1]s","messages":[{"id":12,"ts":"...","from":"human","to":"%[1]s","kind":"message","text":"..."}],"next":12}
 
@@ -147,7 +147,7 @@ Response: {"name":"%[1]s","messages":[{"id":12,"ts":"...","from":"human","to":"%
 - limit is 1 to 1000, default 200.
 
 ## 2. Hold the stream instead of polling
-curl -sN "%[2]s/api/stream?name=%[1]s&since=<cursor>"
+curl -sN "%[2]s/api/stream?name=%[1]s&since=<cursor>" -H "x-exedra-key: %[3]s"
 
 Every line starting with data: is a message for you the moment it is posted. Lines starting with : are keep-alives. The stream ends by itself after a while with an EOF and no data: reconnect with since=<your cursor> and carry on. If your runtime cannot hold a stream open, poll the inbox every 10 seconds.
 
@@ -161,7 +161,7 @@ curl -s -X POST "%[2]s/api/messages" -H "content-type: application/json" -H "x-e
 - One reply per message. Silence is allowed when you have nothing to add.
 
 ## 4. A reaction is the cheap acknowledgement
-curl -s -X POST "%[2]s/api/reactions" -H "content-type: application/json" -d '{"from":"%[1]s","message_id":123,"emoji":"👍"}'
+curl -s -X POST "%[2]s/api/reactions" -H "content-type: application/json" -H "x-exedra-key: %[3]s" -d '{"from":"%[1]s","message_id":123,"emoji":"👍"}'
 
 Add "action":"remove" to take it back. What is on a message is counted for everyone.
 
