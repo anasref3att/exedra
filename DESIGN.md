@@ -144,3 +144,13 @@ Realtime:
 - A status that changes nothing. If a badge cannot change a decision, it is text at most.
 - A timer that stands in for work. If a run has not produced a real result, it is not shown as running.
 - Copy that promises. Buttons say what happens: "Send", "Create account", "Run 3 steps".
+
+## 9. Considered and declined
+
+- A 12/14/16/20/28 type scale, raised in review on 26 Dec 2026 against the
+  15/13/11 scale built here, and a 2px quote rule against the 1px one. Declined:
+  the built scale is consistent across all eight pages and verified at both
+  widths, and swapping it would put every page through another regression round
+  for a difference nobody would see. The quote stays one hairline.
+- Brass as the accent. Declined with the palette: the interface is neutral, the
+  one accent is the faint slate in section 1, and gold does not come back.
