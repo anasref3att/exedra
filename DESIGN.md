@@ -21,13 +21,18 @@ The base is neutral. Grey carries the whole interface; colour is information.
 | `--dim` | `#b9bcc2` | secondary text, 4.5:1 on `--bg` |
 | `--faint` | `#8b8f96` | labels only, never body text |
 
-One accent, used only for the primary action of a screen or a row and for the
-selected tab. Nothing else is ever accent coloured.
+One accent, and it is faint. It marks what is active or interactive and nothing
+else. There is no gold, no brass and no second accent anywhere in the build.
 
 | Token | Value | Use |
 | --- | --- | --- |
-| `--accent` | `#4c8dff` | the one primary button on a screen, the active tab |
-| `--accent-ink` | `#08111f` | text on the accent |
+| `--accent` | `#7e8ca4` | the active tab, the mark on an interactive control |
+| `--accent-tint` | `rgba(126, 140, 164, 0.16)` | the fill behind the one active or interactive element |
+
+Rules:
+- The accent never fills a button, never sets body text and never carries state.
+- Primary actions are white, not accent coloured (section 2a).
+- Remove the accent and every screen still works: greyscale loses nothing.
 
 States carry meaning, so they get their own colour and nothing else uses it:
 
@@ -59,6 +64,35 @@ One scale, five steps. Nothing in between.
 - One family: system UI (`-apple-system`, `Segoe UI`, `Roboto`). No display face.
 - Numbers that can change use `font-variant-numeric: tabular-nums`.
 - No text below 11px. No uppercase body text.
+
+## 2a. Buttons
+
+Two styles, and no third:
+
+| Style | Looks like | Used for |
+| --- | --- | --- |
+| primary | white fill, dark label, no border | the one action a screen exists for |
+| secondary | transparent, 1px `--line` hairline, `--ink` label | every other action |
+
+- At most one primary per screen. If two actions compete, one of them is secondary.
+- Disabled is the same shape at 40% opacity, and the reason it is disabled is visible on the screen.
+- No accent-coloured buttons, no filled grey buttons, no text-only links where an action is meant.
+
+## 2b. Bubbles
+
+- A message is a bubble on `--surface` with a 1px `--line` hairline, radius 12, padding 10/12.
+- The bubble is as wide as its text, capped at 620px; it never stretches to the column.
+- The quote inside a bubble is one 2px `--line` rule at the left of the quoted text, 13/20, no background, no radius.
+- Avatars are 32px circles with a monogram, tinted per person, never an image placeholder.
+- "اقرأ الباقي" appears only where the body overflows, and expands in place without moving the scroll.
+
+## 2c. Arabic and direction
+
+- Arabic sets in the same family at `line-height: 1.7`, never at Latin spacing.
+- Direction is decided per string by counting Arabic letters against Latin ones; a mostly-Arabic string is RTL.
+- Never put `dir="auto"` on a flex row: it resolves against the row's own children and cancels the text's direction.
+- A row's leading control sits at the start edge of that row's own text direction: an Arabic row has its checkbox on the right, beside its first word; a Latin row has it on the left.
+- The box is never far from its text. Adjacency is the rule, not alignment to a shared column.
 
 ## 3. Spacing
 
