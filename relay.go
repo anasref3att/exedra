@@ -391,6 +391,7 @@ func (r *Room) serve(addr string) error {
 	mux.HandleFunc("/assets/", func(w http.ResponseWriter, req *http.Request) {
 		http.NotFound(w, req)
 	})
+	mux.HandleFunc("/fonts/", r.handleFonts)
 	mux.HandleFunc("/room", r.handleIndex)
 	mux.HandleFunc("/logo.svg", r.handleLogo)
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
