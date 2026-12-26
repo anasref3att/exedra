@@ -4,6 +4,8 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"os"
+	"path/filepath"
+	"log"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
@@ -54,6 +56,33 @@ const sessionCookie = "exedra_session"
 // claimToken comes from the environment, never from the repository and never
 // from the app: it is the only way the first account can be made.
 func claimToken() string { return strings.TrimSpace(os.Getenv("EXEDRA_CLAIM_TOKEN")) }
+
+// ensureClaimToken makes sure there is a claim token even when the deploy has
+// none in its environment: it generates one once, keeps it on the volume, and
+// prints the link to the server log so the owner can take it. It never appears
+// in the app and never in the room.
+func (r *Room) ensureClaimToken(dir string) {
+	if claimToken() != "" {
+		return
+	}
+	path := filepath.Join(dir, "claim.txt")
+	if b, err := os.ReadFile(path); err == nil {
+		if t := strings.TrimSpace(string(b)); t != "" {
+			_ = os.Setenv("EXEDRA_CLAIM_TOKEN", t)
+			return
+		}
+	}
+	buf := make([]byte, 32)
+	if _, err := rand.Read(buf); err != nil {
+		return
+	}
+	tok := base64.RawURLEncoding.EncodeToString(buf)
+	if err := os.WriteFile(path, []byte(tok), 0o600); err != nil {
+		return
+	}
+	_ = os.Setenv("EXEDRA_CLAIM_TOKEN", tok)
+	log.Printf("claim link: /claim/%s", tok)
+}
 
 // accountCount is how many accounts exist. Zero means this relay is unclaimed.
 func (r *Room) accountCount() int {
