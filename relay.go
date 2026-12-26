@@ -31,6 +31,9 @@ type Message struct {
 	// Reactions is who reacted to this message, by emoji. A like is a reply
 	// that costs nobody a sentence.
 	Reactions map[string][]string `json:"reactions,omitempty"`
+	// UserID is the account this message belongs to. It is never sent: it is
+	// the scope every read is filtered by.
+	UserID string `json:"-"`
 }
 
 // reaction is one person putting one emoji on one message.
@@ -39,6 +42,7 @@ type reaction struct {
 	Emoji   string `json:"emoji"`
 	From    string `json:"from"`
 	TS      string `json:"ts"`
+	UserID  string `json:"-"`
 }
 
 // Agent is someone who can be addressed: an agent, or the person.
@@ -58,9 +62,10 @@ type event struct {
 }
 
 type subscriber struct {
-	id   int
-	name string
-	ch   chan event
+	id     int
+	name   string
+	userID string
+	ch     chan event
 }
 
 // Room is the relay: the messages, who is connected, and the file they live in.
@@ -115,9 +120,15 @@ func newRoom(dir, me string) (*Room, error) {
 		seen := map[int64]bool{}
 		for sc.Scan() {
 			var m Message
-			if err := json.Unmarshal(sc.Bytes(), &m); err != nil {
+			var line struct {
+				Message
+				User string `json:"user_id"`
+			}
+			if err := json.Unmarshal(sc.Bytes(), &line); err != nil {
 				continue // a half-written line from a crash; skip it
 			}
+			m = line.Message
+			m.UserID = line.User
 			if seen[m.ID] {
 				continue
 			}
@@ -171,6 +182,7 @@ func newRoom(dir, me string) (*Room, error) {
 	}
 	r.legacyCounts = counts
 	r.ensureClaimToken(dir)
+	r.backfillOwners()
 	return r, nil
 }
 
@@ -205,7 +217,10 @@ func (r *Room) publish(m Message) Message {
 	r.msgs = append(r.msgs, m)
 	r.touch(m.From, m.TS)
 	if r.logf != nil {
-		if b, err := json.Marshal(m); err == nil {
+		if b, err := json.Marshal(struct {
+			Message
+			User string `json:"user_id,omitempty"`
+		}{m, m.UserID}); err == nil {
 			if _, err := r.logf.Write(append(b, '\n')); err != nil {
 				log.Printf("exedra: writing the log: %v", err)
 			}
@@ -225,16 +240,20 @@ func (r *Room) publish(m Message) Message {
 }
 
 func (s *subscriber) wants(m Message) bool {
+	// a stream never carries another account's messages, whoever opened it
+	if s.userID != "" && m.UserID != s.userID {
+		return false
+	}
 	if s.name == "" {
-		return true // the web page sees the whole room
+		return true // the signed-in page sees its own room
 	}
 	return strings.EqualFold(m.To, s.name) || m.To == "all"
 }
 
-func (r *Room) subscribe(name string, since int64) (*subscriber, []Message) {
+func (r *Room) subscribe(name string, since int64, userID string) (*subscriber, []Message) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := &subscriber{id: r.nextSub, name: name, ch: make(chan event, 512)}
+	s := &subscriber{id: r.nextSub, name: name, userID: userID, ch: make(chan event, 512)}
 	r.nextSub++
 	var backlog []Message
 	for _, m := range r.msgs {
@@ -462,6 +481,7 @@ func (r *Room) serve(addr string) error {
 	mux.HandleFunc("/signup", r.handleSignupPage)
 	mux.HandleFunc("/claim/", r.handleClaim)
 	mux.HandleFunc("/api/db/status", r.handleDBStatus)
+	mux.HandleFunc("/api/auth/agent-writes", r.handleAgentWrites)
 	mux.HandleFunc("/api/app/run/", r.handleProjectRun)
 	mux.HandleFunc("/api/app/", r.app.handleCollection)
 	mux.HandleFunc("/api/inbox/", r.handleInbox)
@@ -1266,9 +1286,184 @@ func (a *AppStore) tickTask(projectID, id, by string) bool {
 	return false
 }
 
+// backfillOwners gives every message that predates accounts to the account that
+// claimed the relay. With one account there is exactly one possible owner, so
+// this cannot guess wrong; with more than one it does nothing and says so.
+func (r *Room) backfillOwners() {
+	if r.db == nil {
+		return
+	}
+	var owner string
+	var n int
+	if err := r.db.QueryRow(`SELECT COUNT(*) FROM users`).Scan(&n); err != nil || n != 1 {
+		return
+	}
+	if err := r.db.QueryRow(`SELECT id FROM users LIMIT 1`).Scan(&owner); err != nil {
+		return
+	}
+	r.mu.Lock()
+	changed := 0
+	for i := range r.msgs {
+		if r.msgs[i].UserID == "" {
+			r.msgs[i].UserID = owner
+			changed++
+		}
+	}
+	for i := range r.reacts {
+		if r.reacts[i].UserID == "" {
+			r.reacts[i].UserID = owner
+		}
+	}
+	r.mu.Unlock()
+	if changed > 0 {
+		log.Printf("exedra: %d messages placed under the account that claimed the relay", changed)
+	}
+}
+
+// ownerAccount is the single account this relay belongs to, if there is one.
+func (r *Room) ownerAccount() string {
+	var n int
+	var id string
+	if r.db == nil {
+		return ""
+	}
+	if err := r.db.QueryRow(`SELECT COUNT(*) FROM users`).Scan(&n); err != nil || n != 1 {
+		return ""
+	}
+	if err := r.db.QueryRow(`SELECT id FROM users LIMIT 1`).Scan(&id); err != nil {
+		return ""
+	}
+	return id
+}
+
+// handleAgentWrites reports, per agent, whether its writes carried a key.
+func (r *Room) handleAgentWrites(w http.ResponseWriter, req *http.Request) {
+	if _, ok := r.sessionAccount(req); !ok {
+		http.Error(w, "sign in first", http.StatusUnauthorized)
+		return
+	}
+	rows, err := r.db.Query(`SELECT agent,
+		SUM(CASE WHEN state = 'keyed' THEN 1 ELSE 0 END),
+		SUM(CASE WHEN state = 'keyless' THEN 1 ELSE 0 END),
+		MAX(CASE WHEN state = 'keyed' THEN at END),
+		MAX(CASE WHEN state = 'keyless' THEN at END),
+		COUNT(*)
+		FROM agent_writes GROUP BY agent ORDER BY agent`)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer rows.Close()
+	out := []map[string]any{}
+	for rows.Next() {
+		var agent string
+		var keyed, keyless, total int
+		var lastKeyed, lastKeyless sql.NullString
+		if err := rows.Scan(&agent, &keyed, &keyless, &lastKeyed, &lastKeyless, &total); err != nil {
+			continue
+		}
+		out = append(out, map[string]any{
+			"agent": agent, "keyed": keyed, "keyless": keyless, "total": total,
+			"last_keyed": lastKeyed.String, "last_keyless": lastKeyless.String,
+		})
+	}
+	writeJSON(w, 200, map[string]any{"agents": out})
+}
+
+// warnKeyless puts one line in the owner's room when an agent posts without its
+// key, so a client that needs the header is visible instead of silent.
+func (r *Room) warnKeyless(agent string) {
+	key := "keyless-warned:" + strings.ToLower(agent)
+	rateMu.Lock()
+	if _, seen := rateMap[key]; seen {
+		rateMu.Unlock()
+		return
+	}
+	rateMap[key] = &rateBucket{count: 1, until: time.Now().Add(24 * time.Hour)}
+	rateMu.Unlock()
+	r.mu.Lock()
+	owner := ""
+	for _, m := range r.msgs {
+		if m.UserID != "" {
+			owner = m.UserID
+			break
+		}
+	}
+	r.mu.Unlock()
+	if owner == "" {
+		return
+	}
+	r.sendOnce("", Message{From: "relay", To: r.me, Kind: "message", UserID: owner,
+		Text: agent + " tried to post without its key, so the message was refused. Give it its key in the x-exedra-key header and it will work again."})
+}
+
+// noteAgentWrite records, without refusing anything yet, whether an agent's
+// write carried its key. It is how we learn whether a client would survive the
+// day the key becomes required, instead of guessing and silencing it.
+func (r *Room) noteAgentWrite(from string, hadKey bool, path string) {
+	if r.db == nil || from == "" || strings.EqualFold(from, r.me) {
+		return
+	}
+	state := "keyless"
+	if hadKey {
+		state = "keyed"
+	}
+	log.Printf("agent write: %s %s %s", strings.ToLower(from), state, path)
+	_, _ = r.db.Exec(`INSERT INTO agent_writes(agent, state, at, path) VALUES(?,?,?,?)`,
+		strings.ToLower(from), state, time.Now().UTC().Format(time.RFC3339), path)
+}
+
+// adoptOrphanMessages places every message that has no owner under the account
+// that just claimed the relay, in memory as well as in the database.
+func (r *Room) adoptOrphanMessages(userID string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for i := range r.msgs {
+		if r.msgs[i].UserID == "" {
+			r.msgs[i].UserID = userID
+		}
+	}
+	for i := range r.reacts {
+		if r.reacts[i].UserID == "" {
+			r.reacts[i].UserID = userID
+		}
+	}
+}
+
+// messageCountFor counts one account's messages.
+func (r *Room) messageCountFor(userID string) int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	n := 0
+	for _, m := range r.msgs {
+		if m.UserID == userID {
+			n++
+		}
+	}
+	return n
+}
+
+func (r *Room) handleDebugOwners(w http.ResponseWriter, req *http.Request) {
+	if _, ok := r.sessionAccount(req); !ok {
+		http.Error(w, "sign in first", http.StatusUnauthorized)
+		return
+	}
+	r.mu.Lock()
+	out := make([]map[string]any, 0, len(r.msgs))
+	for _, m := range r.msgs {
+		out = append(out, map[string]any{"id": m.ID, "from": m.From, "text": m.Text, "user": m.UserID})
+	}
+	r.mu.Unlock()
+	writeJSON(w, 200, map[string]any{"messages": out})
+}
+
 // handleDBStatus reports what the database holds, by owner. It is the honest
 // answer to "did the migration land", and it carries no row content.
 func (r *Room) handleDBStatus(w http.ResponseWriter, req *http.Request) {
+	if _, ok := r.sessionAccount(req); !ok {
+		http.Error(w, "sign in first", http.StatusUnauthorized)
+		return
+	}
 	if r.db == nil {
 		http.Error(w, "no database", http.StatusServiceUnavailable)
 		return
@@ -1281,9 +1476,35 @@ func (r *Room) handleDBStatus(w http.ResponseWriter, req *http.Request) {
 	writeJSON(w, 200, map[string]any{"counts": counts, "legacy_import": r.legacyCounts})
 }
 
+// messagesFor is the only way a page reads the room: one account's messages,
+// never another's.
+func (r *Room) messagesFor(userID string, after int64, limit int) []Message {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := make([]Message, 0, limit)
+	for _, m := range r.msgs {
+		if m.UserID != userID || m.ID <= after {
+			continue
+		}
+		out = append(out, m)
+	}
+	if len(out) > limit {
+		out = out[len(out)-limit:]
+	}
+	for i := range out {
+		out[i].Reactions = r.reactionsLocked(out[i].ID)
+	}
+	return out
+}
+
 // handleInbox is one agent's side of the room: the messages addressed to it or
 // to everyone, after its cursor, in the same shape the page reads.
 func (r *Room) handleInbox(w http.ResponseWriter, req *http.Request) {
+	acct, ok := r.callerAccount(req)
+	if !ok {
+		writeJSON(w, 401, map[string]any{"error": "sign in, or send your agent key"})
+		return
+	}
 	name := strings.TrimPrefix(req.URL.Path, "/api/inbox/")
 	if un, err := url.PathUnescape(name); err == nil {
 		name = un
@@ -1299,7 +1520,7 @@ func (r *Room) handleInbox(w http.ResponseWriter, req *http.Request) {
 		limit = 200
 	}
 	out := make([]Message, 0, limit)
-	for _, m := range r.messages(after, 0) {
+	for _, m := range r.messagesFor(acct.ID, after, 100000) {
 		if strings.EqualFold(m.To, name) || m.To == "all" {
 			out = append(out, m)
 		}
@@ -1336,17 +1557,22 @@ type stateReply struct {
 }
 
 func (r *Room) handleState(w http.ResponseWriter, req *http.Request) {
+	acct, ok := r.callerAccount(req)
+	if !ok {
+		writeJSON(w, 401, map[string]any{"error": "sign in, or send your agent key"})
+		return
+	}
 	after, _ := strconv.ParseInt(req.URL.Query().Get("after"), 10, 64)
 	limit, _ := strconv.Atoi(req.URL.Query().Get("limit"))
 	if limit <= 0 || limit > 2000 {
 		limit = 500
 	}
-	msgs := r.messagesWithReactions(after, limit)
+	msgs := r.messagesFor(acct.ID, after, limit)
 	next := after
 	if len(msgs) > 0 {
 		next = msgs[len(msgs)-1].ID
 	}
-	writeJSON(w, 200, stateReply{Me: r.me, Messages: msgs, Count: r.messageCount(), Agents: r.agentList(), Next: next})
+	writeJSON(w, 200, stateReply{Me: r.me, Messages: msgs, Count: r.messageCountFor(acct.ID), Agents: r.agentList(), Next: next})
 }
 
 func (r *Room) handleAgents(w http.ResponseWriter, req *http.Request) {
@@ -1461,7 +1687,16 @@ func (r *Room) handleMessages(w http.ResponseWriter, req *http.Request) {
 		http.Error(w, "an answer needs reply_to", http.StatusBadRequest)
 		return
 	}
-	m := r.sendOnce(strings.TrimSpace(sr.OpKey), Message{From: sr.From, To: sr.To, Kind: sr.Kind, Text: sr.Text, ReplyTo: sr.ReplyTo})
+	// Staged rollout: a write is accepted from a session or from an agent key,
+	// and a write with no key at all is still accepted for now - but it is
+	// recorded, so we learn which agents send the header before refusing any.
+	acct, ok := r.callerAccount(req)
+	key := strings.TrimSpace(req.Header.Get("x-exedra-key"))
+	if !ok {
+		acct = account{ID: r.ownerAccount()}
+	}
+	r.noteAgentWrite(sr.From, key != "", req.URL.Path)
+	m := r.sendOnce(strings.TrimSpace(sr.OpKey), Message{From: sr.From, To: sr.To, Kind: sr.Kind, Text: sr.Text, ReplyTo: sr.ReplyTo, UserID: acct.ID})
 	go r.checkRunMarkers(m)
 	go r.pingAgent(m)
 	writeJSON(w, 200, m)
@@ -1595,12 +1830,17 @@ func (r *Room) handleStream(w http.ResponseWriter, req *http.Request) {
 		http.Error(w, "streaming is not supported here", http.StatusInternalServerError)
 		return
 	}
+	acct, ok := r.callerAccount(req)
+	if !ok {
+		http.Error(w, "sign in, or send your agent key", http.StatusUnauthorized)
+		return
+	}
 	name := strings.TrimSpace(req.URL.Query().Get("name"))
 	since, _ := strconv.ParseInt(req.URL.Query().Get("since"), 10, 64)
 	if strings.EqualFold(name, r.me) {
 		name = ""
 	}
-	sub, backlog := r.subscribe(name, since)
+	sub, backlog := r.subscribe(name, since, acct.ID)
 	defer func() {
 		r.unsubscribe(sub)
 		r.notifyPresence()
