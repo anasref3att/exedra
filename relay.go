@@ -501,7 +501,7 @@ func (r *Room) handleApp(w http.ResponseWriter, req *http.Request) {
 	page = strings.Replace(page, `rel="apple-touch-icon" href="/logo.svg"`, `rel="apple-touch-icon" href="/apple-touch-icon.png"`, 1)
 	page = strings.Replace(page, `<link rel="stylesheet" crossorigin href="/assets/index-BlWksHcS.css">`, `<link rel="stylesheet" crossorigin href="/assets/index-BlWksHcS.css"><link rel="stylesheet" href="/phone.css?v=`+buildStamp+`">`, 1)
 	page = strings.Replace(page, `<meta name="theme-color" content="#08090B" />`, `<meta name="theme-color" content="#08090B" /><meta name="apple-mobile-web-app-status-bar-style" content="black"><meta name="mobile-web-app-capable" content="yes">`, 1)
-	page = strings.Replace(page, `</head>`, bootScript+homeScreenScript+"</head>", 1)
+	page = strings.Replace(page, `</head>`, bootScript+identityScript+homeScreenScript+"</head>", 1)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	fmt.Fprint(w, page)
@@ -562,6 +562,55 @@ const bootScript = `<script>
     // memory screen asks for the key itself when he opens it.
     return out;
   };
+})();
+</script>`
+
+// identityScript gives each agent one faint colour of its own on the avatar the
+// room already draws. The colour is chosen from a small fixed set by hashing
+// the agent's name, so it is the same on every device and in every session.
+// Nothing is fetched, and nothing outside the avatar changes.
+const identityScript = `<style>
+[data-tint="red"]{background:color-mix(in srgb, rgb(198,110,102) 30%, transparent)!important;box-shadow:color-mix(in srgb, rgb(198,110,102) 62%, transparent) 0 0 0 1px inset!important;color:color-mix(in srgb, rgb(198,110,102) 55%, white)!important}
+[data-tint="blue"]{background:color-mix(in srgb, rgb(112,144,192) 30%, transparent)!important;box-shadow:color-mix(in srgb, rgb(112,144,192) 62%, transparent) 0 0 0 1px inset!important;color:color-mix(in srgb, rgb(112,144,192) 55%, white)!important}
+[data-tint="slate"]{background:color-mix(in srgb, rgb(140,150,164) 30%, transparent)!important;box-shadow:color-mix(in srgb, rgb(140,150,164) 62%, transparent) 0 0 0 1px inset!important;color:color-mix(in srgb, rgb(140,150,164) 55%, white)!important}
+[data-tint="sand"]{background:color-mix(in srgb, rgb(186,158,116) 30%, transparent)!important;box-shadow:color-mix(in srgb, rgb(186,158,116) 62%, transparent) 0 0 0 1px inset!important;color:color-mix(in srgb, rgb(186,158,116) 55%, white)!important}
+</style>
+<script>
+(function () {
+  var TINTS = ['red', 'blue', 'slate', 'sand'];
+  function tint(name) {
+    var h = 0;
+    for (var i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
+    return TINTS[h % TINTS.length];
+  }
+  function senderOf(row) {
+    var spans = row.querySelectorAll('span');
+    for (var i = 0; i < spans.length; i++) {
+      if (spans[i].className === 'text-[12px] font-medium') return spans[i].textContent.trim();
+    }
+    return '';
+  }
+  function mark() {
+    var avatars = document.querySelectorAll('span.rounded-full');
+    for (var i = 0; i < avatars.length; i++) {
+      var a = avatars[i];
+      if (a.getAttribute('data-tint')) continue;
+      var cls = String(a.className || '');
+      if (cls.indexOf('h-7') < 0) continue;
+      var name = senderOf(a.parentElement || a);
+      if (!name) continue;
+      a.setAttribute('data-tint', tint(name));
+    }
+  }
+  var queued = false;
+  function schedule() {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(function () { queued = false; mark(); });
+  }
+  mark();
+  new MutationObserver(schedule).observe(document.documentElement, { childList: true, subtree: true });
+  setInterval(mark, 1200);
 })();
 </script>`
 
