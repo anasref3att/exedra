@@ -857,7 +857,7 @@
         '<span class="count">' + countLabel(total, owners) + '</span>' +
         '<button class="btn quiet" type="button" id="mforget">Forget key on this device</button>' +
       '</div>' +
-      '<div class="bar"><button class="btn primary" type="button" id="mnew">New record</button></div>' +
+      '<div class="bar"><button class="btn" type="button" id="mnew">New record</button></div>' +
       '<div id="mnewform" hidden>' +
         '<div class="fieldrow">' +
           '<label for="ntitle">Title</label>' +
@@ -866,7 +866,7 @@
           '<input id="ntype" value="note" spellcheck="false" autocapitalize="none">' +
           '<label for="nbody">What it remembers</label>' +
           '<textarea id="nbody"></textarea>' +
-          '<button class="btn primary" type="button" id="nsave">Save to ' + esc(mem.name) + '</button>' +
+          '<button class="btn" type="button" id="nsave">Save to ' + esc(mem.name) + '</button>' +
         '</div>' +
       '</div>' +
       (rows || '<p class="note">Nothing recorded yet. The first record you save appears here.</p>');
@@ -1094,16 +1094,26 @@
     accounts.innerHTML =
       '<div class="sect"><div class="secthead"><span class="count">keys and prompts</span></div></div>' +
       '<div class="sect" id="aform">' +
-        '<div class="fieldrow">' +
-          '<label for="akey">Your admin key</label>' +
-          '<input id="akey" type="password" autocomplete="off" spellcheck="false" placeholder="the key you were given">' +
+        '<div class="secthead"><span class="secttitle">Your admin key</span></div>' +
+        '<div class="kv"><span class="k">Key</span><span class="v">' + (adminKey() ? esc(maskKey(adminKey())) : 'none saved on this device') + '</span></div>' +
+        '<div class="rowacts"><button class="btn" id="achange" type="button">' + (adminKey() ? 'Change key' : 'Add your key') + '</button></div>' +
+        '<div class="fieldrow" id="akeyform" hidden>' +
+          '<label for="akey">Paste the key you were given</label>' +
+          '<input id="akey" type="password" autocomplete="off" spellcheck="false">' +
           '<div class="rowacts"><button class="btn primary" id="aopen" type="button">Open the keys</button></div>' +
         '</div>' +
         '<p class="note" id="anotice" hidden></p>' +
       '</div>' +
       '<div class="sect" id="alist"></div>';
     var k = $('akey');
-    if (k) k.value = adminKey();
+    if (k) k.value = '';
+    var chg = $('achange');
+    if (chg) chg.addEventListener('click', function () {
+      var f = $('akeyform');
+      if (!f) return;
+      f.hidden = !f.hidden;
+      if (!f.hidden && k) k.focus();
+    });
     $('aopen').addEventListener('click', function () {
       var key = ($('akey').value || '').trim();
       if (!key) { acctNote('Paste your admin key first.', true); return; }
@@ -1111,6 +1121,12 @@
       openAccounts();
     });
     if (adminKey()) openAccounts();
+  }
+
+  /* a saved key reads as a masked value, never as a field that looks editable */
+  function maskKey(k) {
+    var tail = String(k || '').slice(-4);
+    return '\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022' + (tail ? ' ' + tail : '');
   }
 
   function openAccounts() {
@@ -1465,7 +1481,7 @@
             '<input class="steptext" spellcheck="false" placeholder="Read the relay README and name one thing that is wrong">' +
             '<button class="btn quiet" type="button" data-addstep="' + esc(w.id) + '">Add a step</button>' +
           '</div>' +
-          '<div class="rowacts"><button class="btn ' + (steps.length ? 'primary' : 'quiet') + '" type="button" data-run="' + esc(w.id) + '"' + (steps.length ? '' : ' disabled') + '>' +
+          '<div class="rowacts"><button class="btn" type="button" data-run="' + esc(w.id) + '"' + (steps.length ? '' : ' disabled') + '>' +
             (steps.length ? 'Run' : 'Run (no steps)') + '</button></div>' +
           '<div id="run-' + esc(w.id) + '"></div>' +
         '</div></div>';
