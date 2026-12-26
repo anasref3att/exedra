@@ -390,16 +390,16 @@ func (r *Room) serve(addr string) error {
 		w.Header().Set("Content-Type", "text/plain")
 		fmt.Fprintln(w, "ok")
 	})
-	mux.HandleFunc("/api/state", r.handleState)
-	mux.HandleFunc("/api/stream", r.handleStream)
-	mux.HandleFunc("/api/messages", r.handleMessages)
-	mux.HandleFunc("/api/messages/", r.handleMessageDelete)
-	mux.HandleFunc("/api/reactions", r.handleReactions)
-	mux.HandleFunc("/api/join", r.handleJoin)
-	mux.HandleFunc("/api/agents", r.handleAgents)
-	mux.HandleFunc("/api/agents/", r.handleAgent)
-	mux.HandleFunc("/api/accounts", r.handleAccounts)
-	mux.HandleFunc("/api/accounts/", r.handleAccount)
+	mux.HandleFunc("/api/state", r.keyed(r.handleState))
+	mux.HandleFunc("/api/stream", r.keyed(r.handleStream))
+	mux.HandleFunc("/api/messages", r.keyed(r.handleMessages))
+	mux.HandleFunc("/api/messages/", r.keyed(r.handleMessageDelete))
+	mux.HandleFunc("/api/reactions", r.keyed(r.handleReactions))
+	mux.HandleFunc("/api/join", r.keyed(r.handleJoin))
+	mux.HandleFunc("/api/agents", r.keyed(r.handleAgents))
+	mux.HandleFunc("/api/agents/", r.keyed(r.handleAgent))
+	mux.HandleFunc("/api/accounts", r.keyed(r.handleAccounts))
+	mux.HandleFunc("/api/accounts/", r.keyed(r.handleAccount))
 	mux.HandleFunc("/api/admin/backup", r.handleBackup)
 	mux.HandleFunc("/keys", r.handleKeys)
 	mux.HandleFunc("/next", r.handleNext)
@@ -423,13 +423,13 @@ func (r *Room) serve(addr string) error {
 	mux.HandleFunc("/icon-192.png", r.handleIcon("icon-192.png", icon192, "image/png"))
 	mux.HandleFunc("/icon-512.png", r.handleIcon("icon-512.png", icon512, "image/png"))
 	mux.HandleFunc("/icon-512-maskable.png", r.handleIcon("icon-512-maskable.png", icon512Maskable, "image/png"))
-	mux.HandleFunc("/api/memory/records", r.memory.handleRecords)
-	mux.HandleFunc("/api/memory/records/", r.memory.handleRecord)
-	mux.HandleFunc("/api/app", r.app.handleApp)
-	mux.HandleFunc("/api/app/workflows", r.handleWorkflowRun)
-	mux.HandleFunc("/api/app/workflows/", r.handleWorkflowRun)
-	mux.HandleFunc("/api/app/", r.app.handleCollection)
-	mux.HandleFunc("/api/inbox/", r.handleInbox)
+	mux.HandleFunc("/api/memory/records", r.keyed(r.memory.handleRecords))
+	mux.HandleFunc("/api/memory/records/", r.keyed(r.memory.handleRecord))
+	mux.HandleFunc("/api/app", r.keyed(r.app.handleApp))
+	mux.HandleFunc("/api/app/workflows", r.keyed(r.handleWorkflowRun))
+	mux.HandleFunc("/api/app/workflows/", r.keyed(r.handleWorkflowRun))
+	mux.HandleFunc("/api/app/", r.keyed(r.app.handleCollection))
+	mux.HandleFunc("/api/inbox/", r.keyed(r.handleInbox))
 	srv := &http.Server{
 		Addr:              addr,
 		Handler:           mux,
@@ -645,6 +645,31 @@ func (r *Room) handleAgents(w http.ResponseWriter, req *http.Request) {
 
 type joinRequest struct {
 	Name string `json:"name"`
+}
+
+// requireKey answers the request itself and reports whether the caller proved
+// itself with an account key. Nothing that returns or changes his room answers
+// an anonymous caller: the room is a private working channel, so every data
+// endpoint goes through here. The app shell and its assets stay open, because
+// that is what delivers the key prompt.
+func (r *Room) requireKey(w http.ResponseWriter, req *http.Request) bool {
+	if _, ok := r.accts.caller(req); ok {
+		return true
+	}
+	writeJSON(w, 401, map[string]any{
+		"error": "this room is private: send your account key in the x-exedra-key header",
+	})
+	return false
+}
+
+// keyed wraps a data handler so it only runs for a caller that has a key.
+func (r *Room) keyed(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, req *http.Request) {
+		if !r.requireKey(w, req) {
+			return
+		}
+		h(w, req)
+	}
 }
 
 func (r *Room) handleJoin(w http.ResponseWriter, req *http.Request) {
