@@ -765,6 +765,9 @@
       state.shown = state.msgs.length;
       render();
       toBottom();
+      // one invisible mark so boot can be measured from navigation to the first
+      // message on screen; it renders nothing and changes nothing
+      try { performance.mark('exedra:first-message'); } catch (e) {}
     });
   }
 
