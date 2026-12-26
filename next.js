@@ -817,7 +817,7 @@
 
   function memoryShell() {
     memory.innerHTML =
-      '<div class="sect"><div class="secthead"><span class="count">private to each account</span></div></div>' +
+      '' +
       '<div class="sect">' +
       (mem.key
         ? '<div class="kv"><span class="k">Account</span><span class="v">' + esc(mem.name) + '</span></div>' +
@@ -1464,7 +1464,6 @@
 
   function drawWorkflows() {
     workflows.innerHTML =
-      '<div class="sect"><div class="secthead"></div></div>' +
       '<div class="sect" id="wlist"><p class="note">Reading the workflows…</p></div>' +
       '<div class="sect">' +
         '<div class="secthead"><span class="secttitle">New workflow</span></div>' +
@@ -1625,9 +1624,8 @@
     var name = mem.name || 'human';
     var saved = keyStore(name);
     settings.innerHTML =
-      '<div class="sect"><div class="secthead"><span class="count">this device</span></div></div>' +
       '<div class="sect">' +
-        '<div class="label">Memory key on this device</div>' +
+        '<div class="secttitle">Memory key on this device</div>' +
         '<div class="kv"><span class="k">Account</span><span class="v">' + esc(name) + '</span></div>' +
         '<div class="kv"><span class="k">Key</span><span class="v">' + (saved ? '•••• saved on this device' : 'none saved') + '</span></div>' +
         '<div class="rowacts">' +
