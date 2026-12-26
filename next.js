@@ -819,7 +819,7 @@
         mem.records = d.records || [];
         mem.connected = true;
         note('');
-        drawRecords(d.total || mem.records.length);
+        drawRecords(d.total || mem.records.length, d.owners);
       })
       .catch(function (e) {
         mem.connected = false;
@@ -829,13 +829,23 @@
       });
   }
 
-  function drawRecords(total) {
+  /* One count, said honestly: what this account keeps, and how much the store holds
+     when the person running the room can see past their own records. */
+  function countLabel(total, owners) {
+    var mine = owners ? (owners[String(mem.name).toLowerCase()] || 0) : (total || mem.records.length);
+    var out = mine + (mine === 1 ? ' record' : ' records') + ' · private to ' + mem.name;
+    if (owners && total > mine) out += ' · ' + total + ' in the store';
+    return out;
+  }
+
+  function drawRecords(total, owners) {
     var list = $('mlist');
     if (!list) return;
     var rows = mem.records.map(function (r) {
       return '<article class="rec" data-id="' + esc(r.id) + '">' +
         '<h3 dir="auto">' + esc(r.title) + '</h3>' +
-        '<div class="meta">' + esc(r.type || 'record') + ' · ' + esc(r.date || '') + (r.bytes ? ' · ' + r.bytes + ' bytes' : '') + '</div>' +
+        '<div class="meta">' + esc(r.type || 'record') + ' · ' + esc(r.date || '') + (r.bytes ? ' · ' + r.bytes + ' bytes' : '') +
+          (r.owner && owners && String(r.owner).toLowerCase() !== String(mem.name).toLowerCase() ? ' · kept by ' + esc(r.owner) : '') + '</div>' +
         (r.body ? '<p dir="auto">' + esc(String(r.body).slice(0, 900)) + (String(r.body).length > 900 ? '…' : '') + '</p>' : '') +
         '<div class="acts"><button class="btn quiet" type="button" data-del="' + esc(r.id) + '">Remove</button></div>' +
       '</article>';
@@ -843,7 +853,7 @@
 
     list.innerHTML =
       '<div class="bar">' +
-        '<span class="count">' + (total || mem.records.length) + ' records · private to ' + esc(mem.name) + '</span>' +
+        '<span class="count">' + countLabel(total, owners) + '</span>' +
         '<button class="btn quiet" type="button" id="mforget">Forget key on this device</button>' +
       '</div>' +
       '<div class="bar"><button class="btn primary" type="button" id="mnew">New record</button></div>' +
