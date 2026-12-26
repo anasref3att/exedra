@@ -29,12 +29,13 @@
 
   // the card the app renders for the connection prompt, found by its first line
   function findCard() {
-    var pres = document.querySelectorAll('pre');
-    for (var i = 0; i < pres.length; i++) {
-      if ((pres[i].textContent || '').indexOf('# Exedra: the room you answer in') === 0) {
-        var node = pres[i];
-        while (node && !(node.classList && node.classList.contains('card'))) node = node.parentElement;
-        return { pre: pres[i], card: node };
+    // the card that holds the connection prompt: found by its title and its
+    // block, so it does not depend on which agent's prompt is in it
+    var cards = document.querySelectorAll('.card');
+    for (var i = 0; i < cards.length; i++) {
+      var text = cards[i].textContent || '';
+      if (text.indexOf('Connection prompt') >= 0 && cards[i].querySelector('pre')) {
+        return { pre: cards[i].querySelector('pre'), card: cards[i] };
       }
     }
     return null;
