@@ -383,14 +383,9 @@ func (r *Room) serve(addr string) error {
 	mux := http.NewServeMux()
 	// The app he had stays at / until he asks for the new one. /next is the
 	// workshop: it is served, it is not the front door.
-	// The domain root is the room. There is one app on this origin, and the
-	// address he types and the address he was given open the same thing.
-	mux.HandleFunc("/", r.handleNext)
-	// the old app's bundle is gone from the build; say so plainly instead of
-	// answering a script request with the page
-	mux.HandleFunc("/assets/", func(w http.ResponseWriter, req *http.Request) {
-		http.NotFound(w, req)
-	})
+	// The root is the interface he asked to have back, exactly as it was. The
+	// rebuilt one stays at /next so both can be looked at side by side.
+	mux.HandleFunc("/", r.handleApp)
 	mux.HandleFunc("/fonts/", r.handleFonts)
 	mux.HandleFunc("/room", r.handleIndex)
 	mux.HandleFunc("/logo.svg", r.handleLogo)
@@ -455,6 +450,63 @@ func (r *Room) handleIndex(w http.ResponseWriter, req *http.Request) {
 	w.Write(uiHTML)
 }
 
+// appRoutes are the pages of the full interface. They are one single page app,
+// so the same file is served for every one of them.
+var appRoutes = map[string]bool{
+	"/": true, "/agora": true, "/council": true, "/projects": true,
+	"/memory": true, "/roster": true, "/workflows": true, "/settings": true,
+}
+
+func (r *Room) handleApp(w http.ResponseWriter, req *http.Request) {
+	p := req.URL.Path
+	if strings.HasPrefix(p, "/assets/") {
+		name := "app" + p
+		b, err := appFiles.ReadFile(name)
+		if err != nil {
+			// the rebuilt asset name: same code, with the current prompt inside
+			if strings.HasSuffix(p, "index-DCCQYdWh-v4.js") {
+				b, err = appFiles.ReadFile("app/assets/index-DCCQYdWh-v3.js")
+			}
+			if err != nil {
+				http.NotFound(w, req)
+				return
+			}
+		}
+		if strings.HasSuffix(name, ".js") {
+			b = patchPrompt(b)
+		}
+		switch {
+		case strings.HasSuffix(name, ".js"):
+			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		case strings.HasSuffix(name, ".css"):
+			w.Header().Set("Content-Type", "text/css; charset=utf-8")
+		case strings.HasSuffix(name, ".svg"):
+			w.Header().Set("Content-Type", "image/svg+xml")
+		}
+		w.Header().Set("Cache-Control", "public, max-age=3600")
+		w.Write(b)
+		return
+	}
+	if !appRoutes[p] {
+		http.NotFound(w, req)
+		return
+	}
+	b, err := appFiles.ReadFile("app/index.html")
+	if err != nil {
+		http.Error(w, "the app is missing", http.StatusInternalServerError)
+		return
+	}
+	page := string(b)
+	page = strings.Replace(page, `href="/logo.svg" type="image/svg+xml"`, `href="/favicon.ico"`, 1)
+	page = strings.Replace(page, `rel="apple-touch-icon" href="/logo.svg"`, `rel="apple-touch-icon" href="/apple-touch-icon.png"`, 1)
+	page = strings.Replace(page, `<link rel="stylesheet" crossorigin href="/assets/index-BlWksHcS.css">`, `<link rel="stylesheet" crossorigin href="/assets/index-BlWksHcS.css"><link rel="stylesheet" href="/phone.css?v=`+buildStamp+`">`, 1)
+	page = strings.Replace(page, `<meta name="theme-color" content="#08090B" />`, `<meta name="theme-color" content="#08090B" /><meta name="apple-mobile-web-app-status-bar-style" content="black"><meta name="mobile-web-app-capable" content="yes">`, 1)
+	page = strings.Replace(page, `</head>`, bootScript+homeScreenScript+"</head>", 1)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	fmt.Fprint(w, page)
+}
+
 // buildStamp is different on every start of the binary, so a stylesheet link
 // that carries it is a new URL on every deploy: no browser and no worker can
 // keep showing an old copy.
@@ -506,14 +558,8 @@ const bootScript = `<script>
       }
     } catch (e) {}
     var out = orig.call(this, input, init);
-    try {
-      if (url.indexOf('/api/memory') >= 0 && location.pathname !== '/keys') {
-        out = out.then(function (res) {
-          if (res.status === 401) location.assign('/keys');
-          return res;
-        });
-      }
-    } catch (e) {}
+    // A device with no key is not sent anywhere: the room is open, and the
+    // memory screen asks for the key itself when he opens it.
     return out;
   };
 })();
