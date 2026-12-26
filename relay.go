@@ -155,6 +155,7 @@ func newRoom(dir, me string) (*Room, error) {
 		return nil, err
 	}
 	r.app = store
+	store.onProjects = r.onProjectsChanged
 	return r, nil
 }
 
@@ -914,6 +915,9 @@ func (r *Room) checkRunMarkers(m Message) {
 	if run == nil {
 		return
 	}
+	if run.Owner != "" && !strings.EqualFold(run.Owner, "all") && !strings.EqualFold(m.From, run.Owner) {
+		return
+	}
 	done := "#task-" + run.Task + " done"
 	blocked := "#task-" + run.Task + " blocked"
 	if hasMarker(m.Text, done) {
@@ -924,31 +928,7 @@ func (r *Room) checkRunMarkers(m Message) {
 		if proj == nil {
 			return
 		}
-		next := firstOpenTask(proj)
-		if next == nil {
-			r.mu.Lock()
-			run.State = "done"
-			run.Task = ""
-			r.mu.Unlock()
-			r.sendOnce("", Message{From: "relay", To: r.me, Kind: "message",
-				Text: "The run on \"" + projectName(proj) + "\" is finished: every task is ticked."})
-			return
-		}
-		owner := taskOwner(proj, next)
-		if owner == "" || strings.EqualFold(owner, "any") {
-			owner = lastWorker(proj)
-		}
-		if owner == "" {
-			owner = "all"
-		}
-		r.mu.Lock()
-		run.Task = taskID(next)
-		run.Title = taskTitle(next)
-		run.Owner = owner
-		run.State = "running"
-		run.DispatchedAt = time.Now()
-		r.mu.Unlock()
-		r.sendOnce("", Message{From: "relay", To: owner, Kind: "message", Text: dispatchText(proj, run)})
+		r.dispatchNext(run.Project, proj)
 		return
 	}
 	if hasMarker(m.Text, blocked) {
@@ -961,6 +941,76 @@ func (r *Room) checkRunMarkers(m Message) {
 		r.mu.Unlock()
 		r.sendOnce("", Message{From: "relay", To: r.me, Kind: "message",
 			Text: "Waiting on you. \"" + title + "\" in " + project + " is still open: " + reason})
+	}
+}
+
+// dispatchNext sends the next open task, or closes the run when nothing is
+// left. One task in flight, always.
+func (r *Room) dispatchNext(projectID string, proj map[string]any) {
+	next := firstOpenTask(proj)
+	r.mu.Lock()
+	run := r.runsLocked()[projectID]
+	r.mu.Unlock()
+	if run == nil {
+		return
+	}
+	if next == nil {
+		r.mu.Lock()
+		run.State = "done"
+		run.Task = ""
+		r.mu.Unlock()
+		r.sendOnce("", Message{From: "relay", To: r.me, Kind: "message",
+			Text: "The run on \"" + projectName(proj) + "\" is finished: every task is ticked."})
+		return
+	}
+	owner := taskOwner(proj, next)
+	if owner == "" || strings.EqualFold(owner, "any") {
+		owner = lastWorker(proj)
+	}
+	if owner == "" {
+		owner = "all"
+	}
+	r.mu.Lock()
+	run.Task = taskID(next)
+	run.Title = taskTitle(next)
+	run.Owner = owner
+	run.State = "running"
+	run.DispatchedAt = time.Now()
+	snapshot := *run
+	r.mu.Unlock()
+	r.sendOnce("", Message{From: "relay", To: owner, Kind: "message", Text: dispatchText(proj, &snapshot)})
+}
+
+// onProjectsChanged watches the document the page writes: when the box on the
+// task in flight is ticked by hand, that task is done and the run moves on.
+// A marker typed by a person still does nothing; this is the box, not text.
+func (r *Room) onProjectsChanged(projectID string) {
+	r.mu.Lock()
+	run := r.runsLocked()[projectID]
+	if run == nil || run.State != "running" || run.Task == "" {
+		r.mu.Unlock()
+		return
+	}
+	inFlight := run.Task
+	title := run.Title
+	r.mu.Unlock()
+
+	proj := r.app.project(projectID)
+	if proj == nil {
+		return
+	}
+	for _, t := range projectTasks(proj) {
+		if taskID(t) != inFlight {
+			continue
+		}
+		done, _ := t["done"].(bool)
+		if !done {
+			return
+		}
+		r.sendOnce("", Message{From: "relay", To: r.me, Kind: "message",
+			Text: "Ticked by hand: \"" + title + "\". The run moves on to the next task."})
+		r.dispatchNext(projectID, proj)
+		return
 	}
 }
 
@@ -999,6 +1049,7 @@ func dispatchText(proj map[string]any, run *projectRun) string {
 		b.WriteString("Goal: " + goal + "\n")
 	}
 	b.WriteString("\nDo it now, here in this room, and answer with one line on what you changed.\n")
+	b.WriteString("He can tick the box himself at any time; the marker is yours to send.\n")
 	b.WriteString("Then put this exact line at the end of your reply:\n\n")
 	b.WriteString("#task-" + run.Task + " done\n\n")
 	b.WriteString("If something real stops you, say in one line what stopped you and end with:\n\n")
