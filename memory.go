@@ -565,9 +565,9 @@ func (r *Room) primaryAgent(userID string) *Account {
 func (r *Room) promptForAccount(userID, base string) string {
 	acc := r.primaryAgent(userID)
 	if acc == nil {
-		return r.promptFor(&Account{Name: "<your-name>", Key: "<your-key>"}, base)
+		return r.promptForAgent(&Account{Name: "<your-name>", Key: "<your-key>"}, base)
 	}
-	text := r.promptFor(acc, base)
+	text := r.promptForAgent(acc, base)
 	others := make([]string, 0, 4)
 	for _, a := range r.agentsFor(userID) {
 		if strings.EqualFold(a.Name, acc.Name) {
@@ -620,5 +620,5 @@ func (r *Room) handlePrompt(w http.ResponseWriter, req *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	fmt.Fprint(w, r.promptFor(acc, originOf(req)))
+	fmt.Fprint(w, r.promptForAgent(acc, originOf(req)))
 }
