@@ -180,9 +180,10 @@ func (m *Memory) listForUser(userID string, caller *Account) []MemoryRecord {
 		if r.UserID != userID {
 			continue
 		}
-		if caller != nil && !caller.Admin && !strings.EqualFold(r.Owner, caller.Name) {
-			continue
-		}
+		// memory belongs to the account, not to one agent: every agent on the
+		// account reads all of it, and another account reads none of it. Owner
+		// still records which agent wrote a record; it no longer decides who may
+		// read it.
 		out = append(out, r)
 	}
 	return out
@@ -422,13 +423,9 @@ func (m *Memory) handleRecords(w http.ResponseWriter, req *http.Request) {
 // caller's account, and an agent may only touch what it wrote itself.
 func mine(userID string, caller *Account, rec MemoryRecord) bool {
 	if userID != "" {
-		if rec.UserID != userID {
-			return false
-		}
-		if caller != nil && !caller.Admin && !strings.EqualFold(rec.Owner, caller.Name) {
-			return false
-		}
-		return true
+		// the account decides, not the agent: one agent's records are every
+		// agent's on the same account, and no other account's at all
+		return rec.UserID == userID
 	}
 	if caller == nil {
 		return false
@@ -674,5 +671,15 @@ func (r *Room) handlePrompt(w http.ResponseWriter, req *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	fmt.Fprint(w, r.promptForAgent(acc, originOf(req)))
+	// the prompt is shaped for the agent's own platform: the one recorded when
+	// it joined, or the one the page asked for with ?kind= (so an agent added
+	// before its platform had a prompt can be shown the right one without
+	// being added twice)
+	kind := r.kindOfAgent(userID, acc.Name)
+	if asked := strings.TrimSpace(req.URL.Query().Get("kind")); asked != "" {
+		if _, known := kindByKey(asked); known {
+			kind = strings.ToLower(asked)
+		}
+	}
+	fmt.Fprint(w, r.promptForAgentKind(acc, originOf(req), kind))
 }
