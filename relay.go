@@ -1869,6 +1869,14 @@ func readRefused(w http.ResponseWriter) {
 	writeJSON(w, 401, map[string]any{"error": "not yours to read: sign in, or send the key of an agent on this account"})
 }
 
+// writeRefused is the one answer a write gets when it cannot prove who it is:
+// the same words and the same code for no key at all, a key that is not ours,
+// and a name that is not on the caller's account, so a refusal never says which
+// names exist.
+func writeRefused(w http.ResponseWriter) {
+	writeJSON(w, 401, map[string]any{"error": "not yours to write: sign in, or send the key of an agent on this account"})
+}
+
 // handleInbox is one agent's side of the room: the messages addressed to it or
 // to everyone, after its cursor, in the same shape the page reads.
 func (r *Room) handleInbox(w http.ResponseWriter, req *http.Request) {
@@ -2158,9 +2166,8 @@ func (r *Room) handleMessages(w http.ResponseWriter, req *http.Request) {
 	if sr.From == "" {
 		sr.From = r.me
 	}
-	// A post needs no key. He built the room open and wrote his agents' protocol
-	// that way: the key is for memory, not for the room. Memory and the accounts
-	// list are the only things that answer to a key.
+	// A post speaks as somebody, and that somebody has to prove it: the person
+	// signed into the account, or one of its agents with its own key.
 	if sr.Text == "" {
 		http.Error(w, "text is required", http.StatusBadRequest)
 		return
@@ -2168,6 +2175,35 @@ func (r *Room) handleMessages(w http.ResponseWriter, req *http.Request) {
 	if sr.To == "" {
 		sr.To = "all"
 	}
+	// A write proves itself: the person signed into the account, or one of its
+	// agents with its own key, in the header or in the query string. A write
+	// with no key is refused with the same flat answer as a read, so a refusal
+	// never says which names exist, and a name that is not on this account is
+	// refused the same way.
+	qkey := strings.TrimSpace(req.URL.Query().Get("key"))
+	key := strings.TrimSpace(req.Header.Get("x-exedra-key"))
+	if key == "" {
+		key = qkey
+	}
+	acct, ok := r.callerAccountOrOwner(req)
+	if !ok {
+		acct, ok = r.callerByKey(qkey)
+	}
+	if !ok || acct.ID == "" {
+		writeRefused(w)
+		return
+	}
+	// a key speaks as its own agent, and as no other
+	if agent := r.keyAgentName(req); agent != "" && !strings.EqualFold(agent, sr.From) {
+		writeRefused(w)
+		return
+	}
+	// and a name that is not on this account is not a name this caller may use
+	if !strings.EqualFold(sr.From, r.me) && !strings.EqualFold(sr.From, "human") && !r.onRosterOf(acct.ID, sr.From) {
+		writeRefused(w)
+		return
+	}
+	r.noteAgentWrite(sr.From, key != "", req.URL.Path)
 	// A message goes to the room, to the person, or to an agent that is on the
 	// line. Anything else is refused at the door: a message to a name nobody
 	// answers to is a message lost, and it never lands in the room.
@@ -2189,15 +2225,6 @@ func (r *Room) handleMessages(w http.ResponseWriter, req *http.Request) {
 		http.Error(w, "an answer needs reply_to", http.StatusBadRequest)
 		return
 	}
-	// Staged rollout: a write is accepted from a session or from an agent key,
-	// and a write with no key at all is still accepted for now - but it is
-	// recorded, so we learn which agents send the header before refusing any.
-	acct, ok := r.callerAccountOrOwner(req)
-	key := strings.TrimSpace(req.Header.Get("x-exedra-key"))
-	if !ok {
-		acct = account{ID: r.ownerAccount()}
-	}
-	r.noteAgentWrite(sr.From, key != "", req.URL.Path)
 	m := r.sendOnce(strings.TrimSpace(sr.OpKey), Message{From: sr.From, To: sr.To, Kind: sr.Kind, Text: sr.Text, ReplyTo: sr.ReplyTo, UserID: acct.ID})
 	go r.checkRunMarkers(m)
 	go r.pingAgent(m)
