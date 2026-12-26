@@ -985,6 +985,19 @@ func (r *Room) dispatchNext(projectID string, proj map[string]any) {
 // task in flight is ticked by hand, that task is done and the run moves on.
 // A marker typed by a person still does nothing; this is the box, not text.
 func (r *Room) onProjectsChanged(projectID string) {
+	if projectID == "" {
+		// the whole document was written: look at every run that is in flight
+		r.mu.Lock()
+		ids := make([]string, 0, len(r.runsLocked()))
+		for id := range r.runsLocked() {
+			ids = append(ids, id)
+		}
+		r.mu.Unlock()
+		for _, id := range ids {
+			r.onProjectsChanged(id)
+		}
+		return
+	}
 	r.mu.Lock()
 	run := r.runsLocked()[projectID]
 	if run == nil || run.State != "running" || run.Task == "" {
