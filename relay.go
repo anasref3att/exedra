@@ -501,7 +501,7 @@ func (r *Room) handleApp(w http.ResponseWriter, req *http.Request) {
 	page = strings.Replace(page, `rel="apple-touch-icon" href="/logo.svg"`, `rel="apple-touch-icon" href="/apple-touch-icon.png"`, 1)
 	page = strings.Replace(page, `<link rel="stylesheet" crossorigin href="/assets/index-BlWksHcS.css">`, `<link rel="stylesheet" crossorigin href="/assets/index-BlWksHcS.css"><link rel="stylesheet" href="/phone.css?v=`+buildStamp+`">`, 1)
 	page = strings.Replace(page, `<meta name="theme-color" content="#08090B" />`, `<meta name="theme-color" content="#08090B" /><meta name="apple-mobile-web-app-status-bar-style" content="black"><meta name="mobile-web-app-capable" content="yes">`, 1)
-	page = strings.Replace(page, `</head>`, bootScript+identityScript+homeScreenScript+"</head>", 1)
+	page = strings.Replace(page, `</head>`, bootScript+identityScript+projectsScript+homeScreenScript+"</head>", 1)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	fmt.Fprint(w, page)
@@ -600,6 +600,69 @@ const identityScript = `<style>
       var name = senderOf(a.parentElement || a);
       if (!name) continue;
       a.setAttribute('data-tint', tint(name));
+    }
+  }
+  var queued = false;
+  function schedule() {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(function () { queued = false; mark(); });
+  }
+  mark();
+  new MutationObserver(schedule).observe(document.documentElement, { childList: true, subtree: true });
+  setInterval(mark, 1200);
+})();
+</script>`
+
+// projectsScript gives every task title its own direction, counted from the
+// string itself, so Arabic and Latin never run into each other; it also puts
+// the title on its own line at phone width and lets the page header breathe.
+// It reads the text and sets direction on the element that holds only text.
+const projectsScript = `<style>
+@media (max-width:899px){
+  [data-proj-head]{flex-wrap:wrap}
+  [data-proj-head]>*:first-child{flex:1 1 100%}
+  [data-task-row]{flex-wrap:wrap}
+  [data-task-row]>div[class~="min-w-0"]{flex:1 1 calc(100% - 30px)}
+}
+@media (min-width:900px){
+  [data-task-dir="rtl"]{flex-direction:row-reverse}
+}
+</style>
+<script>
+(function () {
+  var AR = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/g;
+  var LA = /[A-Za-z]/g;
+  function directionOf(text) {
+    var ar = (text.match(AR) || []).length;
+    var la = (text.match(LA) || []).length;
+    return ar > la ? 'rtl' : 'ltr';
+  }
+  function mark() {
+    var spans = document.querySelectorAll('span[class*="text-[12.5px]"]');
+    for (var i = 0; i < spans.length; i++) {
+      var span = spans[i];
+      var button = span.parentElement;
+      if (!button || button.tagName !== 'BUTTON') continue;
+      var text = (span.textContent || '').trim();
+      if (!text) continue;
+      var dir = directionOf(text);
+      if (button.getAttribute('data-dir') !== dir) {
+        button.setAttribute('data-dir', dir);
+        button.dir = dir;
+        button.style.textAlign = 'start';
+      }
+      var row = button.closest('[class~="items-start"][class~="gap-2.5"]');
+      if (row) {
+        row.setAttribute('data-task-row', '1');
+        if (row.getAttribute('data-task-dir') !== dir) row.setAttribute('data-task-dir', dir);
+      }
+    }
+    var h2 = [].slice.call(document.querySelectorAll('h2')).filter(function (e) {
+      return /Work with owners/.test(e.textContent || '');
+    })[0];
+    if (h2 && h2.parentElement && h2.parentElement.parentElement) {
+      h2.parentElement.parentElement.setAttribute('data-proj-head', '1');
     }
   }
   var queued = false;
