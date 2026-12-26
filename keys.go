@@ -75,6 +75,47 @@ func (r *Room) adoptAccountKeys() {
 			}
 		}
 	}
+	// One name, several keys: the oldest is the one the agent is already using,
+	// so it is the one that stays, filed under the account the name speaks for.
+	// The newer copies were made by a boot, not by a person, and are dropped.
+	seen := map[string]bool{}
+	for _, acc := range r.accts.list() {
+		low := strings.ToLower(acc.Name)
+		if acc.Admin || strings.EqualFold(acc.Name, r.me) || seen[low] {
+			continue
+		}
+		seen[low] = true
+		same := r.accts.allNamed(acc.Name)
+		if len(same) < 2 {
+			continue
+		}
+		keep := same[0]
+		for _, e := range same[1:] {
+			if e.Created < keep.Created || (e.Created == keep.Created && e.Owner == "" && keep.Owner != "") {
+				keep = e
+			}
+		}
+		owner := r.ownerOfMessages(keep.Name)
+		if owner == "" {
+			if uid, ok := r.userForAgent(keep.Name); ok {
+				owner = uid
+			}
+		}
+		if owner == "" {
+			continue
+		}
+		for _, e := range same {
+			if e.Key == keep.Key {
+				continue
+			}
+			if r.accts.dropKey(e.Owner, e.Name) {
+				log.Printf("exedra: dropped a later key for %q", e.Name)
+			}
+		}
+		if r.accts.refileKey(keep.Name, keep.Key, owner) {
+			log.Printf("exedra: key %q kept as the one in use, under %s", keep.Name, owner)
+		}
+	}
 	// and the dead ones
 	for _, acc := range r.accts.list() {
 		if acc.Admin || strings.EqualFold(acc.Name, r.me) {

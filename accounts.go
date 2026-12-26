@@ -307,6 +307,44 @@ func (a *Accounts) setOwnerOf(name, owner string) bool {
 	return true
 }
 
+// allNamed is every entry filed under one name, oldest first.
+func (a *Accounts) allNamed(name string) []Account {
+	want := strings.ToLower(strings.TrimSpace(name))
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	out := make([]Account, 0, 2)
+	for _, acc := range a.items {
+		if strings.ToLower(acc.Name) == want {
+			out = append(out, *acc)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Created < out[j].Created })
+	return out
+}
+
+// refileKey moves the entry with this key under an account, leaving every other
+// entry alone.
+func (a *Accounts) refileKey(name, key, owner string) bool {
+	name = strings.TrimSpace(name)
+	owner = strings.TrimSpace(owner)
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for k, acc := range a.items {
+		if acc.Key != key || !strings.EqualFold(acc.Name, name) {
+			continue
+		}
+		if acc.Owner == owner {
+			return false
+		}
+		delete(a.items, k)
+		acc.Owner = owner
+		a.items[acctKey(owner, name)] = acc
+		_ = a.saveLocked()
+		return true
+	}
+	return false
+}
+
 // dropKey removes exactly one entry, the one filed under this account and name.
 func (a *Accounts) dropKey(owner, name string) bool {
 	a.mu.Lock()
