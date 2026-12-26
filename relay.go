@@ -170,6 +170,7 @@ func newRoom(dir, me string) (*Room, error) {
 		return nil, err
 	}
 	r.legacyCounts = counts
+	r.ensureClaimToken(dir)
 	return r, nil
 }
 
