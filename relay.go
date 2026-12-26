@@ -138,7 +138,7 @@ func newRoom(dir, me string) (*Room, error) {
 				r.nextID = m.ID
 			}
 			if m.Kind != "join" {
-				r.touch(m.From, m.TS)
+				r.touch(m.From, m.TS, m.UserID)
 			}
 		}
 		f.Close()
@@ -185,6 +185,7 @@ func newRoom(dir, me string) (*Room, error) {
 	r.legacyCounts = counts
 	r.ensureClaimToken(dir)
 	r.backfillOwners()
+	r.adoptAccountKeys()
 	if err := r.memory.adoptAccounts(r); err != nil {
 		return nil, err
 	}
@@ -192,7 +193,7 @@ func newRoom(dir, me string) (*Room, error) {
 	return r, nil
 }
 
-func (r *Room) touch(name, ts string) {
+func (r *Room) touch(name, ts, owner string) {
 	if name == "" || name == r.me {
 		return
 	}
@@ -204,8 +205,11 @@ func (r *Room) touch(name, ts string) {
 	if ts != "" {
 		a.Last = ts
 	}
-	// every name on the line gets its own account, and with it its own key
-	r.accts.ensure(name)
+	// a name gets its key inside the account it speaks for, and nowhere else:
+	// a line with no account behind it makes no key at all
+	if strings.TrimSpace(owner) != "" {
+		r.accts.ensureFor(owner, name)
+	}
 }
 
 // publish appends the message, writes it to the log, and pushes it to every
@@ -221,7 +225,7 @@ func (r *Room) publish(m Message) Message {
 		m.Kind = "message"
 	}
 	r.msgs = append(r.msgs, m)
-	r.touch(m.From, m.TS)
+	r.touch(m.From, m.TS, m.UserID)
 	if r.logf != nil {
 		if b, err := json.Marshal(struct {
 			Message
@@ -1780,8 +1784,12 @@ func (r *Room) handleDeleteAccount(w http.ResponseWriter, req *http.Request) {
 	}
 	r.msgs = kept
 	r.mu.Unlock()
+	if err := r.rewriteLogLocked(); err != nil {
+		log.Printf("exedra: rewriting the log after removing an account: %v", err)
+	}
+	keys := r.accts.removeByOwner(acct.ID)
 	r.endSession(w, req)
-	writeJSON(w, 200, map[string]any{"deleted": acct.Email, "rows": removed})
+	writeJSON(w, 200, map[string]any{"deleted": acct.Email, "rows": removed, "keys": keys})
 }
 
 // messagesFor is the only way a page reads the room: one account's messages,
@@ -1985,6 +1993,7 @@ func (r *Room) handleJoin(w http.ResponseWriter, req *http.Request) {
 	// An agent that joins gets a row under the account it belongs to, so its
 	// key resolves to that account and the roster can name it. A key made by
 	// the person who runs the relay belongs to the account that owns it.
+	joined := ""
 	if r.db != nil && !strings.EqualFold(name, r.me) {
 		uid := ""
 		if acct, ok := r.callerAccountOrOwner(req); ok {
@@ -1999,13 +2008,19 @@ func (r *Room) handleJoin(w http.ResponseWriter, req *http.Request) {
 				uid, name, time.Now().UTC().Format(time.RFC3339)); err != nil {
 				log.Printf("exedra: agent %s could not be placed under an account: %v", name, err)
 			}
+			// and the key it gets is this account's own, even when another
+			// account has an agent of the same name
+			r.accts.ensureFor(uid, name)
+			joined = uid
 		}
 	}
+	// the join line belongs to the account that joined, so it sits in that
+	// account's room and leaves with it - never in somebody else's
 	if !known {
-		r.publish(Message{From: name, To: "all", Kind: "join", Text: name + " joined the line"})
+		r.publish(Message{From: name, To: "all", Kind: "join", UserID: joined, Text: name + " joined the line"})
 	} else if !online {
 		// coming back after being away; the join line is still useful
-		r.publish(Message{From: name, To: "all", Kind: "join", Text: name + " is back on the line"})
+		r.publish(Message{From: name, To: "all", Kind: "join", UserID: joined, Text: name + " is back on the line"})
 	}
 	writeJSON(w, 200, map[string]any{"ok": true, "me": r.me, "agents": r.agentList()})
 }

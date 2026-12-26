@@ -138,6 +138,16 @@ func (r *Room) agentNamesFor(userID string) []string {
 	return out
 }
 
+// isAgentKind says whether a name is one the Add agents section offers.
+func isAgentKind(name string) bool {
+	for _, k := range agentKinds {
+		if strings.EqualFold(k.Key, strings.TrimSpace(name)) {
+			return true
+		}
+	}
+	return false
+}
+
 // handleKinds lists the agents the page offers and which of them this account
 // already has on the line.
 func (r *Room) handleKinds(w http.ResponseWriter, req *http.Request) {
@@ -155,11 +165,16 @@ func (r *Room) handleKinds(w http.ResponseWriter, req *http.Request) {
 	for _, name := range names {
 		onLine[strings.ToLower(name)] = true
 	}
-	// a name another account already has cannot be handed out here, and the
-	// page should say so rather than offer it
+	// a name is unique inside an account, not across the relay: what another
+	// account has says nothing about this one. Taken means this account already
+	// has it, so offering it again would be the same agent twice.
 	taken := map[string]bool{}
 	for _, k := range agentKinds {
-		if owner, found := r.userForAgent(k.Key); found && owner != userID {
+		if onLine[k.Key] {
+			taken[k.Key] = true
+			continue
+		}
+		if _, found := r.accts.getFor(userID, k.Key); found {
 			taken[k.Key] = true
 		}
 	}

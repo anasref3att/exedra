@@ -21,6 +21,10 @@ type Account struct {
 	Name    string `json:"name"`
 	Key     string `json:"key"`
 	Admin   bool   `json:"admin,omitempty"`
+	// Owner is the account this key belongs to: the id of the person whose
+	// account holds it. A name is unique inside an account, not across the
+	// relay, so two accounts can each have an agent called claude.
+	Owner   string `json:"owner,omitempty"`
 	Created string `json:"created,omitempty"`
 }
 
@@ -41,12 +45,11 @@ func newAccounts(dir, me string) (*Accounts, error) {
 		if err := json.Unmarshal(b, &stored); err != nil {
 			return nil, err
 		}
-		for name, acc := range stored {
-			if acc == nil {
+		for _, acc := range stored {
+			if acc == nil || strings.TrimSpace(acc.Name) == "" {
 				continue
 			}
-			acc.Name = name
-			a.items[strings.ToLower(name)] = acc
+			a.items[acctKey(acc.Owner, acc.Name)] = acc
 		}
 	} else if !os.IsNotExist(err) {
 		return nil, err
@@ -57,10 +60,10 @@ func newAccounts(dir, me string) (*Accounts, error) {
 	}
 	a.envKey = strings.TrimSpace(os.Getenv("EXEDRA_HUMAN_KEY"))
 	changed := false
-	owner, ok := a.items[me]
-	if !ok {
+	owner := a.findLocked(me)
+	if owner == nil {
 		owner = &Account{Name: me, Created: time.Now().UTC().Format(time.RFC3339)}
-		a.items[me] = owner
+		a.items[acctKey("", me)] = owner
 		changed = true
 	}
 	if !owner.Admin {
@@ -108,30 +111,67 @@ func (a *Accounts) saveLocked() error {
 	return os.Rename(tmp, a.path)
 }
 
-// ensure makes sure a name has an account and returns it, key and all.
-func (a *Accounts) ensure(name string) *Account {
+// ensureFor makes sure a name has a key inside one account and returns it. The
+// same name in another account is another key, and neither can see the other.
+func (a *Accounts) ensureFor(owner, name string) *Account {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return nil
 	}
+	owner = strings.TrimSpace(owner)
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if acc, ok := a.items[strings.ToLower(name)]; ok {
+	if acc, ok := a.items[acctKey(owner, name)]; ok {
+		if acc.Owner == "" && owner != "" {
+			acc.Owner = owner
+			_ = a.saveLocked()
+		}
 		return acc
 	}
-	acc := &Account{Name: name, Key: newKey(), Created: time.Now().UTC().Format(time.RFC3339)}
-	a.items[strings.ToLower(name)] = acc
-	if err := a.saveLocked(); err != nil {
-		return acc
-	}
+	acc := &Account{Name: name, Key: newKey(), Owner: owner, Created: time.Now().UTC().Format(time.RFC3339)}
+	a.items[acctKey(owner, name)] = acc
+	_ = a.saveLocked()
 	return acc
 }
 
-func (a *Accounts) get(name string) (*Account, bool) {
+// getFor finds one account's own entry for a name, and nothing else.
+func (a *Accounts) getFor(owner, name string) (*Account, bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	acc, ok := a.items[strings.ToLower(strings.TrimSpace(name))]
+	acc, ok := a.items[acctKey(owner, name)]
 	return acc, ok
+}
+
+// getAny finds a name wherever it is, for the admin listing and for the paths
+// that predate per-account keys. Never use it to answer a caller who is not the
+// person running the relay.
+func (a *Accounts) getAny(name string) (*Account, bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if acc := a.findLocked(name); acc != nil {
+		return acc, true
+	}
+	return nil, false
+}
+
+// findLocked is the first entry filed under a name, preferring one that belongs
+// to no account (the shape the book had before keys were per account).
+func (a *Accounts) findLocked(name string) *Account {
+	want := strings.ToLower(strings.TrimSpace(name))
+	var loose *Account
+	for _, acc := range a.items {
+		if strings.ToLower(acc.Name) != want {
+			continue
+		}
+		if acc.Owner == "" {
+			if loose == nil {
+				loose = acc
+			}
+			continue
+		}
+		return acc
+	}
+	return loose
 }
 
 func (a *Accounts) list() []Account {
@@ -177,11 +217,11 @@ func (a *Accounts) authorized(name, key string) bool {
 	if key == "" {
 		return false
 	}
-	acc, ok := a.get(name)
+	acc, ok := a.byKey(key)
 	if !ok || acc == nil || acc.Key == "" {
 		return false
 	}
-	return subtle.ConstantTimeCompare([]byte(acc.Key), []byte(key)) == 1
+	return strings.EqualFold(acc.Name, strings.TrimSpace(name))
 }
 
 // caller is who is asking: the account whose memory key came with the request.
@@ -206,8 +246,8 @@ func (a *Accounts) caller(req *http.Request) (*Account, bool) {
 func (a *Accounts) rotate(name string) (string, bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	acc, ok := a.items[strings.ToLower(strings.TrimSpace(name))]
-	if !ok {
+	acc := a.findLocked(name)
+	if acc == nil {
 		return "", false
 	}
 	if acc.Admin && a.envKey != "" {
@@ -220,18 +260,84 @@ func (a *Accounts) rotate(name string) (string, bool) {
 	return acc.Key, true
 }
 
-// remove drops an account. The caller removes its memory and messages.
+// removeByOwner drops every key one account holds, by the account's id. This is
+// what an account delete uses: the account is gone, so its keys go with it.
+func (a *Accounts) removeByOwner(owner string) int {
+	owner = strings.TrimSpace(owner)
+	if owner == "" {
+		return 0
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	gone := 0
+	for k, acc := range a.items {
+		if acc.Owner == "" || !strings.EqualFold(acc.Owner, owner) || acc.Admin {
+			continue
+		}
+		delete(a.items, k)
+		gone++
+	}
+	if gone > 0 {
+		_ = a.saveLocked()
+	}
+	return gone
+}
+
+// setOwnerOf files an existing entry under an account.
+func (a *Accounts) setOwnerOf(name, owner string) bool {
+	name = strings.TrimSpace(name)
+	owner = strings.TrimSpace(owner)
+	if name == "" || owner == "" {
+		return false
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	acc := a.findLocked(name)
+	if acc == nil || acc.Owner == owner {
+		return false
+	}
+	for k, v := range a.items {
+		if v == acc {
+			delete(a.items, k)
+		}
+	}
+	acc.Owner = owner
+	a.items[acctKey(owner, name)] = acc
+	_ = a.saveLocked()
+	return true
+}
+
+// dropKey removes exactly one entry, the one filed under this account and name.
+func (a *Accounts) dropKey(owner, name string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	k := acctKey(owner, name)
+	if _, ok := a.items[k]; !ok {
+		return false
+	}
+	delete(a.items, k)
+	_ = a.saveLocked()
+	return true
+}
+
+// remove drops a name wherever it is filed. Only the admin paths that predate
+// per-account keys use it; an account delete goes through removeByOwner.
 func (a *Accounts) remove(name string) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	key := strings.ToLower(strings.TrimSpace(name))
-	acc, ok := a.items[key]
-	if !ok || acc.Admin {
-		return false
+	want := strings.ToLower(strings.TrimSpace(name))
+	gone := false
+	for k, acc := range a.items {
+		if strings.ToLower(acc.Name) != want || acc.Admin {
+			continue
+		}
+		delete(a.items, k)
+		gone = true
 	}
-	delete(a.items, key)
-	_ = a.saveLocked()
-	return true
+	if gone {
+		_ = a.saveLocked()
+	}
+	return gone
 }
 
 // requireAdmin answers the request itself and returns false when the caller is

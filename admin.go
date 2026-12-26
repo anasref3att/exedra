@@ -39,11 +39,12 @@ func (r *Room) handleAccounts(w http.ResponseWriter, req *http.Request) {
 			writeJSON(w, 400, map[string]any{"error": "use a short name with no slashes or spaces"})
 			return
 		}
-		if _, exists := r.accts.get(name); exists {
+		ownerID := r.ownerAccount()
+		if _, exists := r.accts.getFor(ownerID, name); exists {
 			writeJSON(w, 409, map[string]any{"error": name + " already has an account"})
 			return
 		}
-		acc := r.accts.ensure(name)
+		acc := r.accts.ensureFor(ownerID, name)
 		writeJSON(w, 201, map[string]any{"ok": true, "name": acc.Name, "key": acc.Key, "created": acc.Created})
 		return
 	}
@@ -89,15 +90,20 @@ func (r *Room) handleAccount(w http.ResponseWriter, req *http.Request) {
 		}
 		writeJSON(w, 200, map[string]any{"ok": true, "name": name, "key": key})
 	case tail == "prompt" && req.Method == http.MethodGet:
-		acc, ok := r.accts.get(name)
+		acc, ok := r.accts.getAny(name)
 		if !ok {
 			http.NotFound(w, req)
 			return
 		}
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		fmt.Fprint(w, r.promptForAgent(acc, originOf(req)))
+	case name == "id" && tail != "" && req.Method == http.MethodDelete:
+		// by id, always: a name can belong to more than one account
+		writeJSON(w, 200, r.purgeAccount(tail))
 	case (tail == "" || tail == "/") && req.Method == http.MethodDelete:
-		writeJSON(w, 200, r.purge(name))
+		writeJSON(w, 410, map[string]any{
+			"error": "purge by id: DELETE /api/accounts/id/<user id>. A name can belong to more than one account, so a name never deletes anything.",
+		})
 	default:
 		http.Error(w, "POST /api/accounts/<name>/key or DELETE /api/accounts/<name>", http.StatusMethodNotAllowed)
 	}
@@ -212,7 +218,7 @@ func (r *Room) purge(name string) map[string]any {
 	if strings.EqualFold(name, r.me) {
 		return map[string]any{"name": name, "error": "the person who runs the room cannot be removed"}
 	}
-	if acc, ok := r.accts.get(name); ok && acc.Admin {
+	if acc, ok := r.accts.getAny(name); ok && acc.Admin {
 		return map[string]any{"name": name, "error": "an account that runs the room cannot be removed"}
 	}
 	messages, err := r.purgeMessages(name)

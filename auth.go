@@ -471,9 +471,15 @@ func (r *Room) callerAccount(req *http.Request) (account, bool) {
 	if !ok || agent == nil {
 		return account{}, false
 	}
-	userID, ok := r.userForAgent(agent.Name)
-	if !ok {
-		return account{}, false
+	// a key belongs to the account it was filed under, so a name that two
+	// accounts share still resolves to the right one
+	userID := strings.TrimSpace(agent.Owner)
+	if userID == "" {
+		u, ok := r.userForAgent(agent.Name)
+		if !ok {
+			return account{}, false
+		}
+		userID = u
 	}
 	return r.accountByID(userID)
 }

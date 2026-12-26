@@ -276,6 +276,33 @@ func (m *Memory) deleteFor(userID, id string) (bool, error) {
 	return false, nil
 }
 
+// deleteByUserID drops every record one account kept, for when the account is
+// taken off the relay.
+func (m *Memory) deleteByUserID(userID string) (int, error) {
+	userID = strings.TrimSpace(userID)
+	if userID == "" {
+		return 0, nil
+	}
+	m.mu.Lock()
+	keep := make([]MemoryRecord, 0, len(m.records))
+	gone := 0
+	for _, rec := range m.records {
+		if rec.UserID == userID {
+			gone++
+			continue
+		}
+		keep = append(keep, rec)
+	}
+	m.records = keep
+	m.mu.Unlock()
+	if gone > 0 {
+		if err := m.save(); err != nil {
+			return gone, err
+		}
+	}
+	return gone, nil
+}
+
 // deleteByOwner drops every record one agent wrote, for when the agent is taken
 // off the line. Passing an account limits it to that account's records.
 func (m *Memory) deleteByOwner(owner string, only ...string) (int, error) {
@@ -530,6 +557,9 @@ func (r *Room) memoryCaller(req *http.Request) (string, *Account, bool) {
 		}
 		return "", nil, false
 	}
+	if uid := strings.TrimSpace(agent.Owner); uid != "" {
+		return uid, agent, true
+	}
 	if uid, ok := r.userForAgent(agent.Name); ok && uid != "" {
 		return uid, agent, true
 	}
@@ -552,7 +582,10 @@ func (r *Room) primaryAgent(userID string) *Account {
 	if err != nil || strings.TrimSpace(name) == "" {
 		return nil
 	}
-	acc, ok := r.accts.get(name)
+	acc, ok := r.accts.getFor(userID, name)
+	if !ok || acc == nil {
+		acc, ok = r.accts.getAny(name)
+	}
 	if !ok || acc == nil {
 		return nil
 	}
@@ -616,22 +649,18 @@ func (r *Room) handlePrompt(w http.ResponseWriter, req *http.Request) {
 		http.NotFound(w, req)
 		return
 	}
-	owner, onRoster := r.userForAgent(name)
-	if onRoster && owner != userID {
-		writeJSON(w, 409, map[string]any{
-			"error": "that name is already on another account on this relay: pick another agent, or ask the person who runs it to free the name",
-		})
-		return
-	}
-	acc, found := r.accts.get(name)
+	// the name is looked up inside the caller's own account: another account
+	// having an agent called claude says nothing about this one, and a key that
+	// outlived the account it belonged to is never served
+	acc, found := r.accts.getFor(userID, name)
 	if !found || acc == nil {
 		// a roster row with no key yet - an agent that joined and never spoke:
 		// make its key the way a join does, so its prompt is its own
-		if !onRoster {
+		if !r.onRosterOf(userID, name) {
 			http.NotFound(w, req)
 			return
 		}
-		if acc = r.accts.ensure(name); acc == nil {
+		if acc = r.accts.ensureFor(userID, name); acc == nil {
 			http.NotFound(w, req)
 			return
 		}
