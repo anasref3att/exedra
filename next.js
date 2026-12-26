@@ -22,9 +22,9 @@
     agents: []
   };
 
-  // Every data call carries the key. The relay answers an anonymous caller with
-  // 401, so the header goes on here once instead of at every call site, and a
-  // 401 at any point brings the gate back rather than an empty room.
+  // The room is open, the way he built it. A call still carries the key this
+  // browser holds, because his memory records and the accounts list answer only
+  // to it; those two screens say so themselves when the key is missing or wrong.
   (function () {
     var raw = window.fetch.bind(window);
     window.fetch = function (input, opts) {
@@ -39,26 +39,9 @@
           o.headers = h;
         }
       }
-      return raw(input, o).then(function (r) {
-        if (r.status === 401) { try { gateShow('That key does not open this room.'); } catch (e) {} }
-        return r;
-      });
+      return raw(input, o);
     };
   })();
-
-  function gateShow(msg) {
-    var g = $('gate');
-    if (!g) return;
-    document.body.classList.add('gated');
-    g.hidden = false;
-    var e = $('gateerr');
-    if (e) { e.hidden = !msg; e.textContent = msg || ''; }
-  }
-  function gateHide() {
-    var g = $('gate');
-    if (g) g.hidden = true;
-    document.body.classList.remove('gated');
-  }
 
   function $(id) { return document.getElementById(id); }
   function esc(s) {
@@ -1919,23 +1902,7 @@
   });
   }
 
-  (function () {
-    var gf = $('gateform');
-    if (gf) gf.addEventListener('submit', function (ev) {
-      ev.preventDefault();
-      var el = $('gatekey');
-      var v = (el && el.value || '').trim();
-      if (!v) return;
-      fetch('/api/state?limit=1', { headers: { 'x-exedra-key': v } }).then(function (r) {
-        if (!r.ok) { gateShow('That key does not open this room.'); return; }
-        keySave('human', v);
-        try { localStorage.setItem('exedra-key', v); } catch (e) {}
-        try { mem.key = v; } catch (e) {}
-        gateHide();
-        startApp();
-      }).catch(function () { gateShow('The relay is not answering. Try again.'); });
-    });
-    if (!appKey()) { gateShow(''); return; }
-    startApp();
-  })();
+  // No gate and no key screen: a device that has never seen this room opens
+  // straight into it. The key is only ever asked for by the memory screen.
+  startApp();
 })();
