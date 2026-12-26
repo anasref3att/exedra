@@ -19,7 +19,7 @@
     { "src": "/icon-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
-    { "name": "The room", "short_name": "Room", "url": "/room" },
-    { "name": "Memory", "short_name": "Memory", "url": "/memory" }
+    { "name": "The room", "short_name": "Room", "url": "/next/room" },
+    { "name": "Memory", "short_name": "Memory", "url": "/next/memory" }
   ]
 }
