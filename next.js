@@ -125,6 +125,51 @@
     return true;
   }
 
+  // A block's direction follows whichever script it has more of, not whichever
+  // letter happens to come first: "2026-12-25 — ملاحظة" is an Arabic line.
+  var AR_LETTERS = /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/g;
+  function isArabicText(t) {
+    var s = String(t || '');
+    var ar = (s.match(AR_LETTERS) || []).length;
+    var la = (s.match(/[A-Za-z]/g) || []).length;
+    return ar > la;
+  }
+  function dirAttr(t) { return ' dir="' + (isArabicText(t) ? 'rtl' : 'ltr') + '"'; }
+  function arClass(t) { return isArabicText(t) ? ' ar' : ''; }
+
+  // A record body is markdown: the first heading is its title, the rest is the
+  // body, and no markup survives into either.
+  function cleanMd(t) {
+    return String(t || '')
+      .replace(/^---[\s\S]*?---\s*/, '')
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+      .replace(/\[\[([^\]]+)\]\]/g, '$1')
+      .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/^\s{0,3}#{1,6}\s+/gm, '')
+      .replace(/[*_`>]/g, '')
+      .replace(/^\s*[-*+]\s+/gm, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function recParts(r) {
+    var raw = String((r && r.body) || '').replace(/^---[\s\S]*?---\s*/, '');
+    var lines = raw.split('\n');
+    var title = '', at = -1, i, m;
+    for (i = 0; i < lines.length; i++) {
+      m = lines[i].match(/^\s{0,3}#{1,6}\s+(.+)$/);
+      if (m) { title = cleanMd(m[1]); at = i; break; }
+    }
+    if (!title) {
+      for (i = 0; i < lines.length; i++) {
+        if (lines[i].trim() && lines[i].trim() !== '---') { title = cleanMd(lines[i]); at = i; break; }
+      }
+    }
+    if (!title) title = cleanMd(r && r.title) || 'record';
+    var body = cleanMd(lines.slice(at + 1).join('\n'));
+    return { title: title.slice(0, 160), body: body };
+  }
+
   function quoteOf(m) {
     if (!m.reply_to) return '';
     var id = String(m.reply_to);
@@ -192,7 +237,7 @@
     el.innerHTML =
       (mine ? '' : '<span class="av sm">' + markOf(m.from) + '</span>') +
       '<div class="body">' + head +
-        '<div class="bub' + (arabic ? ' ar' : '') + '" dir="auto">' +
+        '<div class="bub' + arClass(m.text) + '"' + dirAttr(m.text) + '>' +
           (m.reply_to ? quoteOf(m) : '') +
           '<div class="bubtext">' + linkify(m.text) + '</div>' +
         '</div>' +
@@ -489,7 +534,9 @@
   });
   function sendState() {
     if (!sendBtn) return;
-    sendBtn.className = 'send' + (textEl.value.trim() ? ' has' : '');
+    var ready = !!textEl.value.trim();
+    sendBtn.className = 'send' + (ready ? ' has' : '');
+    sendBtn.disabled = !ready || !!state.sending;
   }
   textEl.addEventListener('input', function () { autogrow(); sendState(); });
   sendState();
@@ -772,19 +819,37 @@
     memory.innerHTML =
       '<div class="sect"><div class="secthead"><span class="count">private to each account</span></div></div>' +
       '<div class="sect">' +
-      '<div class="fieldrow" id="mform">' +
-        '<label for="mname">Account</label>' +
-        '<input id="mname" name="account" autocomplete="username" autocapitalize="none" spellcheck="false">' +
-        '<label for="mkey">Memory key</label>' +
-        '<input id="mkey" type="password" autocomplete="off" spellcheck="false">' +
-        '<button class="btn primary" id="mopen" type="button">Open memory</button>' +
-      '</div>' +
+      (mem.key
+        ? '<div class="kv"><span class="k">Account</span><span class="v">' + esc(mem.name) + '</span></div>' +
+          '<div class="kv"><span class="k">Memory key</span><span class="v">' + esc(maskKey(mem.key)) + '</span></div>' +
+          '<div class="rowacts"><button class="btn" id="mchange" type="button">Change key</button></div>' +
+          '<div class="fieldrow" id="mform" hidden>' +
+            '<label for="mname">Account</label>' +
+            '<input id="mname" name="account" autocomplete="username" autocapitalize="none" spellcheck="false">' +
+            '<label for="mkey">Memory key</label>' +
+            '<input id="mkey" type="password" autocomplete="off" spellcheck="false">' +
+            '<button class="btn primary" id="mopen" type="button">Open memory</button>' +
+          '</div>'
+        : '<div class="fieldrow" id="mform">' +
+            '<label for="mname">Account</label>' +
+            '<input id="mname" name="account" autocomplete="username" autocapitalize="none" spellcheck="false">' +
+            '<label for="mkey">Memory key</label>' +
+            '<input id="mkey" type="password" autocomplete="off" spellcheck="false">' +
+            '<button class="btn primary" id="mopen" type="button">Open memory</button>' +
+          '</div>') +
       '<p class="note" id="mnote" hidden></p>' +
       '<div id="mlist"></div>' +
       '</div>';
-    $('mname').value = mem.name;
-    $('mkey').value = mem.key;
-    $('mopen').addEventListener('click', connect);
+    if ($('mname')) $('mname').value = mem.name;
+    if ($('mkey')) $('mkey').value = mem.key;
+    if ($('mopen')) $('mopen').addEventListener('click', connect);
+    var mchg = $('mchange');
+    if (mchg) mchg.addEventListener('click', function () {
+      var f = $('mform');
+      if (!f) return;
+      f.hidden = !f.hidden;
+      if (!f.hidden && $('mkey')) $('mkey').focus();
+    });
     $('mkey').addEventListener('keydown', function (e) {
       if (e.key === 'Enter') { e.preventDefault(); connect(); }
     });
@@ -834,7 +899,7 @@
      when the person running the room can see past their own records. */
   function countLabel(total, owners) {
     var mine = owners ? (owners[String(mem.name).toLowerCase()] || 0) : (total || mem.records.length);
-    var out = mine + (mine === 1 ? ' record' : ' records') + ' · private to ' + mem.name;
+    var out = mine + (mine === 1 ? ' record' : ' records') + ' for ' + mem.name;
     if (owners && total > mine) out += ' · ' + total + ' in the store';
     return out;
   }
@@ -843,11 +908,12 @@
     var list = $('mlist');
     if (!list) return;
     var rows = mem.records.map(function (r) {
+      var parts = recParts(r);
       return '<article class="rec" data-id="' + esc(r.id) + '">' +
-        '<h3 dir="auto">' + esc(r.title) + '</h3>' +
+        '<h3' + dirAttr(parts.title) + ' class="' + (isArabicText(parts.title) ? 'ar' : '') + '">' + esc(parts.title) + '</h3>' +
         '<div class="meta">' + esc(r.type || 'record') + ' · ' + esc(r.date || '') + (r.bytes ? ' · ' + r.bytes + ' bytes' : '') +
           (r.owner && owners && String(r.owner).toLowerCase() !== String(mem.name).toLowerCase() ? ' · kept by ' + esc(r.owner) : '') + '</div>' +
-        (r.body ? '<p dir="auto">' + esc(String(r.body).slice(0, 900)) + (String(r.body).length > 900 ? '…' : '') + '</p>' : '') +
+        (parts.body ? '<p' + dirAttr(parts.body) + ' class="clamp3' + arClass(parts.body) + '">' + esc(parts.body) + '</p>' : '') +
         '<div class="acts"><button class="btn quiet" type="button" data-del="' + esc(r.id) + '">Remove</button></div>' +
       '</article>';
     }).join('');
@@ -1234,7 +1300,7 @@
     var t = String(m.text || '').replace(/\s+/g, ' ').trim();
     if (!t) return 'Nothing said yet';
     var who = String(m.from).toLowerCase() === String(state.me).toLowerCase() ? 'You' : m.from;
-    return who + ': ' + t.slice(0, 60);
+    return '<bdi>' + esc(who) + '</bdi><span class="sep">: </span><bdi>' + esc(t.slice(0, 60)) + '</bdi>';
   }
 
   function drawChats() {
@@ -1251,7 +1317,7 @@
       (agents.length ? '<span class="av sm">' + markOf(agents[0].name) + '</span>' : '') + '</span>' +
       '<span class="convmain"><span class="convname">The room' +
         (unread ? ' <span class="badge">' + unread + '</span>' : '') + '</span>' +
-        '<span class="convprev" dir="auto">' + esc(preview(roomLast)) + '</span></span>' +
+        '<span class="convprev">' + preview(roomLast) + '</span></span>' +
       '<span class="convday">' + esc(roomLast ? dayLabel(roomLast.ts) : '') + '</span></a>';
 
     if (chatList) chatList.innerHTML = html;
@@ -1261,13 +1327,14 @@
 
   /* ---------- agents ---------- */
 
-  function agentRow(a, withAdd) {
+  function agentRow(a) {
     var on = onLine(a);
-    return '<button class="row" type="button" dir="auto" data-open="' + esc(a.name) + '">' +
+    return '<button class="arow" type="button" data-open="' + esc(a.name) + '">' +
       '<span class="av">' + markOf(a.name) + '</span>' +
-      '<span class="row-main"><span class="row-name">' + esc(a.name) + '</span>' +
-        '<span class="row-meta">' + (a.runs || 'the relay') + ' \u00b7 1 group</span></span>' +
-      '<span class="statuschip' + (on ? ' on' : '') + '"><i class="dot"></i>' + (on ? 'on the line' : (a.last ? ago(a.last) + ' ago' : 'not heard')) + '</span>' +
+      '<span class="aname">' + esc(a.name) + '</span>' +
+      '<span class="astate"><i class="dot' + (on ? ' on' : '') + '"></i>' + (on ? 'on the line' : (a.last ? ago(a.last) + ' ago' : 'not heard')) + '</span>' +
+      '<span class="aruns">' + (a.runs || 'the relay') + '</span>' +
+      '<span class="agroup">' + (a.group || '1 group') + '</span>' +
     '</button>';
   }
 
@@ -1275,7 +1342,8 @@
     if (!agentList) return;
     var agents = (state.agents || []).slice();
     var rows = agents.map(function (a) { return agentRow(a); }).join('');
-    agentList.innerHTML = (rows || '<p class="note">No agent has joined yet. Add one and hand it the block.</p>') +
+    var head = '<div class="ahead"><span></span><span>Agent</span><span>State</span><span>Runs</span><span>Group</span></div>';
+    agentList.innerHTML = (rows ? head + rows : '<p class="note">No agent has joined yet. Add one and hand it the block.</p>') +
       '<button class="row add" id="addagent" type="button"><span class="plus">+</span>' +
       '<span class="row-main"><span class="row-name">Add an agent</span></span></button>';
     agentList.querySelectorAll('[data-open]').forEach(function (b) {
@@ -1334,18 +1402,53 @@
         var ts = pr.tasks || [];
         var dn = ts.filter(function (t) { return t && t.done; }).length;
         var taskRows = ts.map(function (t) {
-          return '<div class="row" dir="auto"><span class="box' + (t.done ? ' done' : '') + '"></span>' +
-            '<span class="row-main"><span class="row-name">' + esc(String(t.title || t.text || t.id || 'task')) + '</span></span></div>';
+          var label = String(t.title || t.text || t.id || 'task');
+          var box = t.done
+            ? '<span class="box done" aria-hidden="true"></span>'
+            : '<button class="box" type="button" role="checkbox" aria-checked="false" aria-label="Mark done" data-project="' + esc(pr.id) + '" data-task="' + esc(t.id || '') + '"></button>';
+          return '<div class="row">' + box +
+            '<span class="row-main"><span class="row-name' + arClass(label) + '"' + dirAttr(label) + '>' + esc(label) + '</span></span></div>';
         }).join('');
-        return '<div class="proj"><div class="row" dir="auto"><span class="row-main">' +
-            '<span class="row-name">' + esc(pr.name || pr.id) + '</span>' +
+        return '<div class="proj"><div class="row"><span class="row-main">' +
+            '<span class="row-name' + arClass(pr.name || pr.id) + '"' + dirAttr(pr.name || pr.id) + '>' + esc(pr.name || pr.id) + '</span>' +
             '<span class="row-meta">' + (pr.owner && String(pr.owner).toLowerCase() !== 'any' ? '@' + esc(pr.owner) + ' \u00b7 ' : '') + dn + '/' + ts.length + ' tasks' +
               (pr.goal ? ' \u00b7 <span dir="auto">' + esc(String(pr.goal)) + '</span>' : '') + '</span></span></div>' +
           (taskRows || '<p class="note">No tasks on this project yet.</p>') + '</div>';
       }).join('');
+      box.querySelectorAll('[data-task]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          markTask(b.getAttribute('data-project'), b.getAttribute('data-task'));
+        });
+      });
     }).catch(function (e) {
       var box = $('plist');
       if (box) box.innerHTML = '<p class="note err">' + esc(e.message) + '</p>';
+    });
+  }
+
+  // A task box is a control: the relay stores tasks inside their project, so a
+  // tick is one PATCH with the whole task list back.
+  function markTask(projectId, taskId) {
+    if (!projectId || !taskId) return;
+    var base = '/api/app/projects/' + encodeURIComponent(projectId);
+    apiJSON(base).then(function (pr) {
+      var tasks = (pr.tasks || []).map(function (t) {
+        if (String(t.id) !== String(taskId)) return t;
+        var copy = {};
+        for (var k in t) copy[k] = t[k];
+        copy.done = true;
+        return copy;
+      });
+      return apiJSON(base, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tasks: tasks })
+      });
+    }).then(function () {
+      drawProjects();
+    }).catch(function (e) {
+      var box = $('plist');
+      if (box) box.insertAdjacentHTML('afterbegin', '<p class="note err">' + esc(e.message) + '</p>');
     });
   }
 
@@ -1539,17 +1642,12 @@
         '<div class="rowacts"><button class="btn" id="sinstall" type="button"' + (installPrompt ? '' : ' hidden') + '>Install the app</button></div>' +
       '</div>' +
       '<div class="card">' +
-        '<div class="label">Let an agent in</div>' +
+        '<div class="secttitle">Let an agent in</div>' +
         '<p class="lede">The routes an agent needs: read since a cursor, answer, hold the stream.</p>' +
         '<div class="code">GET  /api/inbox/&lt;name&gt;?after=&lt;cursor&gt;&amp;limit=200\nPOST /api/messages   {"from":"&lt;name&gt;","to":"human","text":"..."}\nGET  /api/stream?name=&lt;name&gt;&amp;since=&lt;cursor&gt;\nPOST /api/reactions  {"from":"&lt;name&gt;","message_id":123,"emoji":"👍"}\nGET  /api/memory/records   header: x-exedra-key</div>' +
         '<p class="note">The full prompt for one agent is on Accounts, under Prompt.</p>' +
       '</div>' +
-      '<div class="card">' +
-        '<div class="label">This build</div>' +
-        '<div class="kv"><span class="k">Stamp</span><span class="v">' + esc(stamp || 'unknown') + '</span></div>' +
-        '<div class="kv"><span class="k">Origin</span><span class="v">' + esc(location.origin) + '/next</span></div>' +
-        '<div class="kv"><span class="k">Old pages</span><span class="v"><a href="/room">/room</a> · <a href="/keys">/keys</a></span></div>' +
-      '</div>';
+      '';
 
     var forget = $('sforget');
     if (forget) forget.addEventListener('click', function () {
