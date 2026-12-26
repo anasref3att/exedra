@@ -45,6 +45,21 @@ func newAppStore(dir string) (*AppStore, error) {
 	return a, nil
 }
 
+// setOwner names the account that owns the document that was here before
+// accounts existed. It is the account that claimed the relay, and it is set
+// before the relay answers a single request: whoever opens the page first must
+// not be able to take the person's document by being first.
+func (a *AppStore) setOwner(userID string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	userID = strings.TrimSpace(userID)
+	if userID == "" {
+		return
+	}
+	a.ownerID = userID
+	delete(a.docs, userID)
+}
+
 // docFor is the document one account reads and writes. The first account takes
 // the file that was here before accounts; anyone else starts empty.
 func (a *AppStore) use(userID string) map[string]any {
