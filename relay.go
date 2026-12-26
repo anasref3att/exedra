@@ -177,6 +177,7 @@ func newRoom(dir, me string) (*Room, error) {
 		return nil, err
 	}
 	r.db = db
+	r.app.setOwner(r.ownerAccount())
 	counts, err := importLegacy(db, dir)
 	if err != nil {
 		return nil, err
@@ -475,6 +476,8 @@ func (r *Room) serve(addr string) error {
 	mux.HandleFunc("/api/memory/records", r.memory.handleRecords)
 	mux.HandleFunc("/api/memory/records/", r.memory.handleRecord)
 	mux.HandleFunc("/api/prompt/", r.handlePrompt)
+	mux.HandleFunc("/api/kinds", r.handleKinds)
+	mux.HandleFunc("/agents.js", r.handleAgentsJS)
 	mux.HandleFunc("/api/app", r.withAccount(r.app.handleApp))
 	mux.HandleFunc("/api/app/workflows", r.handleWorkflowRun)
 	mux.HandleFunc("/api/app/workflows/", r.handleWorkflowRun)
@@ -640,7 +643,7 @@ func (r *Room) handleApp(w http.ResponseWriter, req *http.Request) {
 	page = strings.Replace(page, `rel="apple-touch-icon" href="/logo.svg"`, `rel="apple-touch-icon" href="/apple-touch-icon.png"`, 1)
 	page = strings.Replace(page, `<link rel="stylesheet" crossorigin href="/assets/index-BlWksHcS.css">`, `<link rel="stylesheet" crossorigin href="/assets/index-BlWksHcS.css"><link rel="stylesheet" href="/phone.css?v=`+buildStamp+`">`, 1)
 	page = strings.Replace(page, `<meta name="theme-color" content="#08090B" />`, `<meta name="theme-color" content="#08090B" /><meta name="apple-mobile-web-app-status-bar-style" content="black"><meta name="mobile-web-app-capable" content="yes">`, 1)
-	page = strings.Replace(page, `</head>`, bootScript+identityScript+projectsScript+homeScreenScript+"</head>", 1)
+	page = strings.Replace(page, `</head>`, bootScript+identityScript+projectsScript+homeScreenScript+`<script src="/agents.js" defer></script>`+"</head>", 1)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	fmt.Fprint(w, page)
