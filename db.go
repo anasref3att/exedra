@@ -325,15 +325,15 @@ func claimLegacy(tx *sql.Tx, userID string) (map[string]int, error) {
 }
 
 // dbCounts is what the migration reports: how many rows each table holds, by owner.
-func dbCounts(db *sql.DB) (map[string]map[string]int, error) {
+func dbCounts(db *sql.DB, userID string) (map[string]map[string]int, error) {
 	out := map[string]map[string]int{}
 	var accounts int
-	if err := db.QueryRow(`SELECT COUNT(*) FROM users`).Scan(&accounts); err != nil {
+	if err := db.QueryRow(`SELECT COUNT(*) FROM users WHERE id = ?`, userID).Scan(&accounts); err != nil {
 		return nil, err
 	}
 	out["users"] = map[string]int{"accounts": accounts}
 	for _, t := range []string{"sessions", "messages", "agents", "projects", "tasks", "memories", "workflows", "reactions", "runs"} {
-		rows, err := db.Query(`SELECT user_id, COUNT(*) FROM ` + t + ` GROUP BY user_id`)
+		rows, err := db.Query(`SELECT user_id, COUNT(*) FROM `+t+` WHERE user_id = ? GROUP BY user_id`, userID)
 		if err != nil {
 			return nil, err
 		}
