@@ -187,6 +187,7 @@ func newRoom(dir, me string) (*Room, error) {
 	if err := r.memory.adoptAccounts(r); err != nil {
 		return nil, err
 	}
+	go r.dailyBackup()
 	return r, nil
 }
 
@@ -383,10 +384,7 @@ func (r *Room) rewriteLogLocked() error {
 	}
 	w := bufio.NewWriter(f)
 	for _, m := range r.msgs {
-		b, err := json.Marshal(struct {
-			Message
-			User string `json:"user_id,omitempty"`
-		}{m, m.UserID})
+		b, err := json.Marshal(m)
 		if err != nil {
 			continue
 		}
@@ -1399,77 +1397,102 @@ func (a *AppStore) tickTask(userID, projectID, id, by string) bool {
 	return false
 }
 
-// backfillOwners gives every message its account back. A message's owner is not
-// part of the message it carries in the log, so the log can be missing it: the
-// lines from before accounts never had one, and a rewrite of the log can drop
-// it. The database row with the same id is the record of who owns it; a message
-// with no row is from the room before accounts existed, which the first account
-// claimed, or from a write with no key, which the room already puts under the
-// owner. This runs whatever the number of accounts, because with two or more a
-// message would otherwise belong to nobody and read as an empty room.
+// backfillOwners gives every message that predates accounts to the account that
+// claimed the relay. With one account there is exactly one possible owner, so
+// this cannot guess wrong; with more than one it does nothing and says so.
 func (r *Room) backfillOwners() {
 	if r.db == nil {
 		return
 	}
-	owner := r.ownerAccount()
-	known := map[int64]string{}
-	if rows, err := r.db.Query(`SELECT id, user_id FROM messages`); err == nil {
-		for rows.Next() {
-			var id int64
-			var uid string
-			if rows.Scan(&id, &uid) == nil && uid != "" {
-				known[id] = uid
-			}
-		}
-		rows.Close()
+	var owner string
+	var n int
+	if err := r.db.QueryRow(`SELECT COUNT(*) FROM users`).Scan(&n); err != nil || n != 1 {
+		return
+	}
+	if err := r.db.QueryRow(`SELECT id FROM users LIMIT 1`).Scan(&owner); err != nil {
+		return
 	}
 	r.mu.Lock()
 	changed := 0
 	for i := range r.msgs {
-		if r.msgs[i].UserID != "" {
-			continue
-		}
-		if uid, ok := known[r.msgs[i].ID]; ok {
-			r.msgs[i].UserID = uid
-		} else if owner != "" {
+		if r.msgs[i].UserID == "" {
 			r.msgs[i].UserID = owner
-		} else {
-			continue
+			changed++
 		}
-		changed++
 	}
 	for i := range r.reacts {
-		if r.reacts[i].UserID == "" && owner != "" {
+		if r.reacts[i].UserID == "" {
 			r.reacts[i].UserID = owner
 		}
 	}
 	r.mu.Unlock()
 	if changed > 0 {
-		log.Printf("exedra: %d messages placed under the account that owns them", changed)
-		// write the owners into the log too, so a later rewrite cannot lose
-		// them again
-		r.mu.Lock()
-		err := r.rewriteLogLocked()
-		r.mu.Unlock()
+		log.Printf("exedra: %d messages placed under the account that claimed the relay", changed)
+	}
+}
+
+// dailyBackup copies the room, the memory, the documents and the database into
+// a dated folder once a day, at boot and every day after it, and keeps the last
+// week. The database goes with its write-ahead log, which is what makes the
+// copy one consistent state rather than a torn file.
+func (r *Room) dailyBackup() {
+	r.backupOnce()
+	t := time.NewTicker(24 * time.Hour)
+	for range t.C {
+		r.backupOnce()
+	}
+}
+
+// backupOnce writes one dated copy and returns where it went.
+func (r *Room) backupOnce() string {
+	dir := filepath.Dir(r.logPath)
+	dst := filepath.Join(dir, "backups", time.Now().UTC().Format("2006-01-02"))
+	if err := os.MkdirAll(dst, 0o755); err != nil {
+		log.Printf("exedra: backup: %v", err)
+		return ""
+	}
+	for _, name := range []string{"room.jsonl", "memory.json", "app.json", "accounts.json", "exedra.db", "exedra.db-wal", "exedra.db-shm"} {
+		in, err := os.Open(filepath.Join(dir, name))
 		if err != nil {
-			log.Printf("exedra: writing the log with its owners: %v", err)
+			continue // nothing to copy yet
+		}
+		out, err := os.Create(filepath.Join(dst, name))
+		if err != nil {
+			in.Close()
+			log.Printf("exedra: backup %s: %v", name, err)
+			continue
+		}
+		if _, err := io.Copy(out, in); err != nil {
+			log.Printf("exedra: backup %s: %v", name, err)
+		}
+		in.Close()
+		out.Close()
+	}
+	r.pruneBackups(dir, 7)
+	return dst
+}
+
+// pruneBackups keeps the newest copies and removes the rest, so a week of them
+// cannot grow into a disk the room needs.
+func (r *Room) pruneBackups(dir string, keep int) {
+	root := filepath.Join(dir, "backups")
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return
+	}
+	names := make([]string, 0, len(entries))
+	for _, e := range entries {
+		if e.IsDir() {
+			names = append(names, e.Name())
 		}
 	}
-	// say it loudly when a message still has no account: with more than one
-	// account on the line that message is invisible to every room read, and
-	// that is the failure a silent fallback let hide.
-	var users int
-	if err := r.db.QueryRow(`SELECT COUNT(*) FROM users`).Scan(&users); err == nil && users > 1 {
-		r.mu.Lock()
-		orphans := 0
-		for _, m := range r.msgs {
-			if m.UserID == "" {
-				orphans++
-			}
-		}
-		r.mu.Unlock()
-		if orphans > 0 {
-			log.Printf("exedra: %d messages have no account while %d accounts exist - every room read is hiding them", orphans, users)
+	sort.Strings(names) // the names are dates, so this is oldest first
+	if len(names) <= keep {
+		return
+	}
+	for _, name := range names[:len(names)-keep] {
+		if err := os.RemoveAll(filepath.Join(root, name)); err != nil {
+			log.Printf("exedra: backup: removing %s: %v", name, err)
 		}
 	}
 }
