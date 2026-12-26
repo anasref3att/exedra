@@ -1,3 +1,21 @@
+/* The type is ours: the woff2 files are served from this origin, so no font
+   request can hold the first paint, and swap means the room draws in the
+   system face and the type lands when it lands. */
+@font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 400 600;
+  font-display: swap; src: url("/fonts/v1/plexsans-latin-400.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 400;
+  font-display: swap; src: url("/fonts/v1/plexmono-latin-400.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 500;
+  font-display: swap; src: url("/fonts/v1/plexmono-latin-500.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 600;
+  font-display: swap; src: url("/fonts/v1/plexmono-latin-600.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans Arabic"; font-style: normal; font-weight: 400;
+  font-display: swap; src: url("/fonts/v1/plexarabic-arabic-400.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans Arabic"; font-style: normal; font-weight: 500;
+  font-display: swap; src: url("/fonts/v1/plexarabic-arabic-500.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans Arabic"; font-style: normal; font-weight: 600;
+  font-display: swap; src: url("/fonts/v1/plexarabic-arabic-600.woff2") format("woff2"); }
+
 /* Exedra, one generation, one stylesheet.
    Neutral near-black surfaces, a grey ramp for text, IBM Plex superfamily,
    hairlines, bubbles in the room. One faint slate blue, spent only where a
@@ -19,8 +37,8 @@
   --accent-soft: rgba(126, 140, 164, 0.16);
   --fail: #B5655F;
 
-  --sans: "IBM Plex Sans", "IBM Plex Sans Arabic", "SF Arabic", "Noto Sans Arabic", -apple-system, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
-  --arabic: "IBM Plex Sans Arabic", "SF Arabic", "Noto Sans Arabic", sans-serif;
+  --sans: "IBM Plex Sans", "IBM Plex Sans Arabic", system-ui, -apple-system, "SF Arabic", "Noto Sans Arabic", "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+  --arabic: "IBM Plex Sans Arabic", system-ui, "SF Arabic", "Noto Sans Arabic", sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
 
   --head: 52px;
