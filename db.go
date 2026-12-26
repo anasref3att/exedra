@@ -107,6 +107,13 @@ CREATE TABLE IF NOT EXISTS reactions (
 	PRIMARY KEY(user_id, message_id, from_name, emoji)
 );
 
+CREATE TABLE IF NOT EXISTS agent_writes (
+	agent TEXT NOT NULL,
+	state TEXT NOT NULL,
+	at    TEXT NOT NULL,
+	path  TEXT NOT NULL DEFAULT ''
+);
+
 CREATE TABLE IF NOT EXISTS runs (
 	user_id       TEXT NOT NULL,
 	project_id    TEXT NOT NULL,
