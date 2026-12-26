@@ -984,7 +984,7 @@ func (r *Room) runState(project string) *projectRun {
 }
 
 func (r *Room) handleProjectRun(w http.ResponseWriter, req *http.Request) {
-	acct, ok := r.callerAccount(req)
+	acct, ok := r.callerAccountOrOwner(req)
 	if !ok {
 		writeJSON(w, 401, map[string]any{"error": "sign in, or send your agent key"})
 		return
@@ -1554,7 +1554,7 @@ func (r *Room) handleDebugOwners(w http.ResponseWriter, req *http.Request) {
 // per account, so two accounts can never see the same list.
 func (r *Room) withAccount(h func(userID string, w http.ResponseWriter, req *http.Request)) http.HandlerFunc {
 	return func(w http.ResponseWriter, req *http.Request) {
-		acct, ok := r.callerAccount(req)
+		acct, ok := r.callerAccountOrOwner(req)
 		if !ok {
 			writeJSON(w, 401, map[string]any{"error": "sign in, or send your agent key"})
 			return
@@ -1569,7 +1569,7 @@ func (r *Room) withAccount(h func(userID string, w http.ResponseWriter, req *htt
 // are per-account too.
 func (r *Room) ownerOnly(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, req *http.Request) {
-		acct, ok := r.callerAccount(req)
+		acct, ok := r.callerAccountOrOwner(req)
 		if !ok {
 			writeJSON(w, 401, map[string]any{"error": "sign in, or send your agent key"})
 			return
@@ -1585,7 +1585,7 @@ func (r *Room) ownerOnly(h http.HandlerFunc) http.HandlerFunc {
 // handleDBStatus reports what the database holds, by owner. It is the honest
 // answer to "did the migration land", and it carries no row content.
 func (r *Room) handleDBStatus(w http.ResponseWriter, req *http.Request) {
-	acct, ok := r.callerAccount(req)
+	acct, ok := r.callerAccountOrOwner(req)
 	if !ok {
 		http.Error(w, "sign in, or send your agent key", http.StatusUnauthorized)
 		return
@@ -1683,7 +1683,7 @@ func (r *Room) handleInbox(w http.ResponseWriter, req *http.Request) {
 	// key. That stays true: a named inbox read is served from the room of the
 	// account that owns the relay, and never from anybody else's.
 	keyed := strings.TrimSpace(req.Header.Get("x-exedra-key")) != ""
-	acct, ok := r.callerAccount(req)
+	acct, ok := r.callerAccountOrOwner(req)
 	if !ok {
 		acct = account{ID: r.ownerAccount()}
 	}
@@ -1749,7 +1749,7 @@ type stateReply struct {
 }
 
 func (r *Room) handleState(w http.ResponseWriter, req *http.Request) {
-	acct, ok := r.callerAccount(req)
+	acct, ok := r.callerAccountOrOwner(req)
 	if !ok {
 		writeJSON(w, 401, map[string]any{"error": "sign in, or send your agent key"})
 		return
@@ -1770,7 +1770,7 @@ func (r *Room) handleState(w http.ResponseWriter, req *http.Request) {
 }
 
 func (r *Room) handleAgents(w http.ResponseWriter, req *http.Request) {
-	acct, ok := r.callerAccount(req)
+	acct, ok := r.callerAccountOrOwner(req)
 	if !ok {
 		writeJSON(w, 401, map[string]any{"error": "sign in, or send your agent key"})
 		return
@@ -1965,7 +1965,7 @@ func (r *Room) handleMessages(w http.ResponseWriter, req *http.Request) {
 	// Staged rollout: a write is accepted from a session or from an agent key,
 	// and a write with no key at all is still accepted for now - but it is
 	// recorded, so we learn which agents send the header before refusing any.
-	acct, ok := r.callerAccount(req)
+	acct, ok := r.callerAccountOrOwner(req)
 	key := strings.TrimSpace(req.Header.Get("x-exedra-key"))
 	if !ok {
 		acct = account{ID: r.ownerAccount()}
@@ -2106,7 +2106,7 @@ func (r *Room) handleStream(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	keyed := strings.TrimSpace(req.Header.Get("x-exedra-key")) != ""
-	acct, ok := r.callerAccount(req)
+	acct, ok := r.callerAccountOrOwner(req)
 	name := strings.TrimSpace(req.URL.Query().Get("name"))
 	if name != "" {
 		r.noteAgentWrite("stream:"+name, keyed, req.URL.Path)
