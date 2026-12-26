@@ -1938,6 +1938,7 @@ func (r *Room) handleInbox(w http.ResponseWriter, req *http.Request) {
 		acct, ok = r.callerByKey(qkey)
 	}
 	if !ok || acct.ID == "" {
+		countRefusal("inbox:" + strings.TrimPrefix(req.URL.Path, "/api/inbox/"))
 		readRefused(w)
 		return
 	}
@@ -1948,6 +1949,7 @@ func (r *Room) handleInbox(w http.ResponseWriter, req *http.Request) {
 	name = strings.TrimSpace(name)
 	// a key reads the inbox of the agent it belongs to, and no other
 	if agent := r.keyAgentName(req); agent != "" && !strings.EqualFold(agent, name) {
+		countRefusal("inbox:" + name)
 		readRefused(w)
 		return
 	}
@@ -2419,6 +2421,7 @@ func (r *Room) handleStream(w http.ResponseWriter, req *http.Request) {
 	// account. An anonymous reader is refused, and so is a name that is not
 	// here - both with the same 401, so a refusal never says which names exist.
 	if !ok || acct.ID == "" {
+		countRefusal("stream:" + req.URL.Query().Get("name"))
 		readRefused(w)
 		return
 	}
