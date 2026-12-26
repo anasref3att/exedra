@@ -948,7 +948,7 @@
       accounts: 'keys, prompts, removal'
     };
     if (screenTitle) screenTitle.textContent = title || names[which] || 'Exedra';
-    if (topSub) topSub.textContent = subs[which] || '';
+    if (topSub) topSub.textContent = subs[which] || subs[String(title || '').toLowerCase()] || '';
   }
 
   function wide() {
