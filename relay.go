@@ -731,13 +731,10 @@ func (r *Room) handleMessages(w http.ResponseWriter, req *http.Request) {
 	}
 	// A post has to prove the account it writes under: the key must be that
 	// account's own. Without this, anyone with the URL can write as any name
-	// on the line, including the person who runs the room.
-	// The one exception is instinct, the room's own worker: its runtime cannot
-	// carry a header, so a post from instinct with no key is let through. Every
-	// other name, and instinct with a wrong key, still has to prove itself.
+	// on the line, including the person who runs the room. There is no
+	// exception for any name, including instinct: every writer carries its key.
 	key := strings.TrimSpace(req.Header.Get("X-Exedra-Key"))
-	worker := strings.EqualFold(sr.From, "instinct") && key == ""
-	if !worker && !r.accts.authorized(sr.From, key) {
+	if !r.accts.authorized(sr.From, key) {
 		writeJSON(w, 401, map[string]any{
 			"error": "a post must carry x-exedra-key, and it must be the key of the account in from",
 			"from":  sr.From,
