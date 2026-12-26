@@ -14,9 +14,10 @@ var bundlePrompt string
 
 const promptMarker = "# Exedra: the room you answer in"
 
-// patchPrompt swaps the prompt block inside the compiled bundle for the one the
-// relay serves. It is idempotent: a bundle without the old block is left alone.
-func patchPrompt(b []byte) []byte {
+// patchPrompt swaps the prompt block inside the compiled bundle for the text it
+// is given, or for the bundle's own when there is none. It is idempotent: a
+// bundle without the old block is left alone.
+func patchPrompt(b []byte, text ...string) []byte {
 	s := string(b)
 	i := strings.Index(s, promptMarker)
 	if i < 0 {
@@ -34,5 +35,18 @@ func patchPrompt(b []byte) []byte {
 		}
 		k++
 	}
-	return []byte(s[:i] + bundlePrompt + s[k:])
+	body := bundlePrompt
+	if len(text) > 0 && strings.TrimSpace(text[0]) != "" {
+		body = escapePrompt(text[0])
+	}
+	return []byte(s[:i] + body + s[k:])
+}
+
+// escapePrompt keeps a prompt intact inside the template literal it is spliced
+// into: a backtick would end the string, and a ${ would start an interpolation.
+func escapePrompt(s string) string {
+	s = strings.ReplaceAll(s, `\`, `\\`)
+	s = strings.ReplaceAll(s, "`", "\\`")
+	s = strings.ReplaceAll(s, "${", "\\${")
+	return s
 }
