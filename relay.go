@@ -1815,20 +1815,76 @@ func (r *Room) messagesFor(userID string, after int64, limit int) []Message {
 	return out
 }
 
+// callerByKey resolves an account from a key value, wherever the key arrived:
+// the header a client sets, or the query string of a client that cannot set
+// one. It is the same check either way, and a key that is not ours resolves to
+// nothing rather than to a room.
+func (r *Room) callerByKey(k string) (account, bool) {
+	k = strings.TrimSpace(k)
+	if k == "" {
+		return account{}, false
+	}
+	a, ok := r.accts.byKey(k)
+	if !ok || a == nil {
+		return account{}, false
+	}
+	if a.Admin {
+		id := r.ownerAccount()
+		if id == "" {
+			return account{}, false
+		}
+		return r.accountByID(id)
+	}
+	uid := strings.TrimSpace(a.Owner)
+	if uid == "" {
+		u, ok := r.userForAgent(a.Name)
+		if !ok {
+			return account{}, false
+		}
+		uid = u
+	}
+	return r.accountByID(uid)
+}
+
+// keyAgentName is agentKeyName for a key that may arrive in the query string.
+// A signed-in page is the person, not an agent, and a bad key is nobody.
+func (r *Room) keyAgentName(req *http.Request) string {
+	if _, ok := r.sessionAccount(req); ok {
+		return ""
+	}
+	if n := r.agentKeyName(req); n != "" {
+		return n
+	}
+	a, ok := r.accts.byKey(strings.TrimSpace(req.URL.Query().Get("key")))
+	if !ok || a == nil || strings.EqualFold(a.Name, r.me) {
+		return ""
+	}
+	return a.Name
+}
+
+// readRefused is the one answer a read gets when it may not read that name:
+// the same words and the same code whether the name belongs to another account
+// or to nobody, so a refusal never says whether a name exists.
+func readRefused(w http.ResponseWriter) {
+	writeJSON(w, 401, map[string]any{"error": "not yours to read: sign in, or send the key of an agent on this account"})
+}
+
 // handleInbox is one agent's side of the room: the messages addressed to it or
 // to everyone, after its cursor, in the same shape the page reads.
 func (r *Room) handleInbox(w http.ResponseWriter, req *http.Request) {
-	// The protocol every agent was given reads its inbox by name, without a
-	// key. That stays true: a named inbox read is served from the room of the
-	// account that owns the relay, and never from anybody else's.
-	keyed := strings.TrimSpace(req.Header.Get("x-exedra-key")) != ""
+	// A named inbox is read by the person signed into the account that has it,
+	// or by one of its agents with its own key. The name is resolved inside the
+	// caller's own account: a keyless read is refused, and so is a name that is
+	// not on this account - another account's name and a name nobody has answer
+	// the same way.
+	qkey := strings.TrimSpace(req.URL.Query().Get("key"))
+	keyed := strings.TrimSpace(req.Header.Get("x-exedra-key")) != "" || qkey != ""
 	acct, ok := r.callerAccountOrOwner(req)
 	if !ok {
-		acct = account{ID: r.ownerAccount()}
+		acct, ok = r.callerByKey(qkey)
 	}
-	r.noteAgentWrite("inbox:"+strings.TrimPrefix(req.URL.Path, "/api/inbox/"), keyed, req.URL.Path)
-	if acct.ID == "" {
-		writeJSON(w, 401, map[string]any{"error": "sign in, or send your agent key"})
+	if !ok || acct.ID == "" {
+		readRefused(w)
 		return
 	}
 	name := strings.TrimPrefix(req.URL.Path, "/api/inbox/")
@@ -1836,15 +1892,16 @@ func (r *Room) handleInbox(w http.ResponseWriter, req *http.Request) {
 		name = un
 	}
 	name = strings.TrimSpace(name)
-	if name == "" {
-		http.Error(w, "name is required", http.StatusBadRequest)
-		return
-	}
 	// a key reads the inbox of the agent it belongs to, and no other
-	if agent := r.agentKeyName(req); agent != "" && !strings.EqualFold(agent, name) {
-		writeJSON(w, 403, map[string]any{"error": "that key does not read " + name + "'s inbox"})
+	if agent := r.keyAgentName(req); agent != "" && !strings.EqualFold(agent, name) {
+		readRefused(w)
 		return
 	}
+	if name == "" || !r.onRosterOf(acct.ID, name) {
+		readRefused(w)
+		return
+	}
+	r.noteAgentWrite("inbox:"+name, keyed, req.URL.Path)
 	after, _ := strconv.ParseInt(req.URL.Query().Get("after"), 10, 64)
 	limit, _ := strconv.Atoi(req.URL.Query().Get("limit"))
 	if limit <= 0 || limit > 2000 {
@@ -2024,7 +2081,9 @@ func (r *Room) handleJoin(w http.ResponseWriter, req *http.Request) {
 		// coming back after being away; the join line is still useful
 		r.publish(Message{From: name, To: "all", Kind: "join", UserID: joined, Text: name + " is back on the line"})
 	}
-	writeJSON(w, 200, map[string]any{"ok": true, "me": r.me, "agents": r.agentList()})
+	// the answer lists this account's own agents, never the relay's: a name on
+	// another account is nothing a join has any business reporting
+	writeJSON(w, 200, map[string]any{"ok": true, "me": r.me, "agents": r.agentsFor(joined)})
 }
 
 type sendRequest struct {
@@ -2038,27 +2097,49 @@ type sendRequest struct {
 }
 
 // recipientExists says whether a message has somebody to reach: the room, the
-// person who runs it, or an agent known on this account.
-func (r *Room) recipientExists(req *http.Request, to string) bool {
+// person who runs it, or an agent on the sender's own account. A name that
+// belongs to another account is not a recipient here, whatever the relay's
+// process happens to know about it.
+func (r *Room) recipientExists(req *http.Request, to, from string) bool {
 	to = strings.TrimSpace(to)
 	if to == "" || strings.EqualFold(to, "all") || strings.EqualFold(to, r.me) || strings.EqualFold(to, "human") {
 		return true
 	}
-	r.mu.Lock()
-	_, onLine := r.agents[to]
-	r.mu.Unlock()
-	if onLine {
-		return true
-	}
+	uid := ""
 	if acct, ok := r.callerAccountOrOwner(req); ok {
-		for _, a := range r.agentsFor(acct.ID) {
-			if strings.EqualFold(a.Name, to) {
-				return true
-			}
-		}
+		uid = acct.ID
+	} else if from != "" {
+		// an agent that posts without a key speaks as its own name, and the
+		// account behind that name is the one whose roster answers
+		uid = r.accountForAgent(from)
+	}
+	if uid == "" {
 		return false
 	}
+	for _, a := range r.agentsFor(uid) {
+		if strings.EqualFold(a.Name, to) {
+			return true
+		}
+	}
 	return false
+}
+
+// accountForAgent is the account a keyless sender speaks for: the one whose
+// roster has that name. The account that owns the relay answers first, because
+// a keyless post is the room's own protocol.
+func (r *Room) accountForAgent(name string) string {
+	name = strings.TrimSpace(name)
+	if r.db == nil || name == "" {
+		return ""
+	}
+	if owner := r.ownerAccount(); owner != "" && r.onRosterOf(owner, name) {
+		return owner
+	}
+	var uid string
+	if err := r.db.QueryRow(`SELECT user_id FROM agents WHERE lower(name) = lower(?) ORDER BY user_id LIMIT 1`, name).Scan(&uid); err != nil {
+		return ""
+	}
+	return uid
 }
 
 func (r *Room) handleMessages(w http.ResponseWriter, req *http.Request) {
@@ -2090,7 +2171,7 @@ func (r *Room) handleMessages(w http.ResponseWriter, req *http.Request) {
 	// A message goes to the room, to the person, or to an agent that is on the
 	// line. Anything else is refused at the door: a message to a name nobody
 	// answers to is a message lost, and it never lands in the room.
-	if !r.recipientExists(req, sr.To) {
+	if !r.recipientExists(req, sr.To, sr.From) {
 		writeJSON(w, 400, map[string]any{"error": "no such recipient: " + sr.To})
 		return
 	}
@@ -2251,33 +2332,42 @@ func (r *Room) handleStream(w http.ResponseWriter, req *http.Request) {
 		http.Error(w, "streaming is not supported here", http.StatusInternalServerError)
 		return
 	}
-	keyed := strings.TrimSpace(req.Header.Get("x-exedra-key")) != ""
+	qkey := strings.TrimSpace(req.URL.Query().Get("key"))
+	keyed := strings.TrimSpace(req.Header.Get("x-exedra-key")) != "" || qkey != ""
 	acct, ok := r.callerAccountOrOwner(req)
+	if !ok {
+		acct, ok = r.callerByKey(qkey)
+	}
 	name := strings.TrimSpace(req.URL.Query().Get("name"))
+	// The stream is closed like the inbox: the person signed into the account,
+	// or one of its agents with its own key, and a name that is on this
+	// account. An anonymous reader is refused, and so is a name that is not
+	// here - both with the same 401, so a refusal never says which names exist.
+	if !ok || acct.ID == "" {
+		readRefused(w)
+		return
+	}
+	if agent := r.keyAgentName(req); agent != "" && name == "" {
+		name = agent
+	}
+	if name != "" && !strings.EqualFold(name, r.me) {
+		if agent := r.keyAgentName(req); agent != "" && !strings.EqualFold(agent, name) {
+			readRefused(w)
+			return
+		}
+		if !r.onRosterOf(acct.ID, name) {
+			readRefused(w)
+			return
+		}
+	}
 	if name != "" {
 		r.noteAgentWrite("stream:"+name, keyed, req.URL.Path)
 	}
-	if !ok {
-		// an agent that holds the stream open by name, as its protocol says,
-		// is served from the owner's room; an anonymous page is not
-		if name == "" || strings.EqualFold(name, r.me) {
-			http.Error(w, "sign in, or send your agent key", http.StatusUnauthorized)
-			return
-		}
-		acct = account{ID: r.ownerAccount()}
-	}
-	if acct.ID == "" {
-		http.Error(w, "sign in, or send your agent key", http.StatusUnauthorized)
-		return
-	}
-	// an agent that holds the stream open with its key, and no name, is itself
-	if agent := r.agentKeyName(req); agent != "" && name == "" {
-		name = agent
-	}
-	since, _ := strconv.ParseInt(req.URL.Query().Get("since"), 10, 64)
+	// the person's own name is the page's room, not an agent
 	if strings.EqualFold(name, r.me) {
 		name = ""
 	}
+	since, _ := strconv.ParseInt(req.URL.Query().Get("since"), 10, 64)
 	sub, backlog := r.subscribe(name, since, acct.ID)
 	defer func() {
 		r.unsubscribe(sub)
@@ -2308,7 +2398,9 @@ func (r *Room) handleStream(w http.ResponseWriter, req *http.Request) {
 		select {
 		case ev := <-sub.ch:
 			if ev.presence {
-				b, err := json.Marshal(map[string]any{"agents": r.agentList()})
+				// who is on the line, for this account alone: a presence
+				// frame never carries another account's names
+				b, err := json.Marshal(map[string]any{"agents": r.agentsFor(acct.ID)})
 				if err != nil {
 					continue
 				}
