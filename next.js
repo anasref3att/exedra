@@ -102,6 +102,7 @@
   var agentList = $('agentlist');
   var myAgents = $('myagents');
   var screenTitle = $('screentitle');
+  var topSub = $('topsub');
   var roomName = $('roomname');
   var roomStatus = $('roomstatus');
 
@@ -154,7 +155,7 @@
     return h;
   }
   // an avatar is a filled tint and the handle's first letter, chosen by a hash of the handle
-  var AV_TINTS = ['#3B3830', '#4C473C', '#3A444C', '#43482F', '#4E3B31', '#3C3A4E'];
+  var AV_TINTS = ['#33373B', '#3C4148', '#2F3A44', '#38403E', '#41454A', '#2C3439'];
   function markOf(name) {
     var n = String(name || 'room');
     var h = hashOf(n.toLowerCase());
@@ -935,7 +936,19 @@
       rail[i].className = (page === which || (which === 'chats' && page === 'room')) ? 'on' : '';
     }
     var names = { room: 'Agora', chats: 'Agora', agents: 'Agents', profile: 'Profile', projects: 'Projects', memory: 'Memory', workflows: 'Workflows', settings: 'Settings', accounts: 'Accounts' };
+    var subs = {
+      room: 'the room and the agents on your line',
+      chats: 'the room and the agents on your line',
+      agents: 'who is on the line',
+      profile: 'you, and the agents on your line',
+      projects: 'tasks with owners',
+      memory: 'private to each account',
+      workflows: 'chains and handoffs',
+      settings: 'this device',
+      accounts: 'keys, prompts, removal'
+    };
     if (screenTitle) screenTitle.textContent = title || names[which] || 'Exedra';
+    if (topSub) topSub.textContent = subs[which] || '';
   }
 
   function wide() {
