@@ -1650,11 +1650,42 @@ func (r *Room) handleState(w http.ResponseWriter, req *http.Request) {
 	if len(msgs) > 0 {
 		next = msgs[len(msgs)-1].ID
 	}
-	writeJSON(w, 200, stateReply{Me: r.me, Messages: msgs, Count: r.messageCountFor(acct.ID), Agents: r.agentList(), Next: next})
+	writeJSON(w, 200, stateReply{Me: r.me, Messages: msgs, Count: r.messageCountFor(acct.ID), Agents: r.agentsFor(acct.ID), Next: next})
 }
 
 func (r *Room) handleAgents(w http.ResponseWriter, req *http.Request) {
-	writeJSON(w, 200, map[string]any{"me": r.me, "agents": r.agentList()})
+	acct, ok := r.callerAccount(req)
+	if !ok {
+		writeJSON(w, 401, map[string]any{"error": "sign in, or send your agent key"})
+		return
+	}
+	writeJSON(w, 200, map[string]any{"me": r.me, "agents": r.agentsFor(acct.ID)})
+}
+
+// agentsFor lists only the agents that belong to one account.
+func (r *Room) agentsFor(userID string) []Agent {
+	if r.db == nil || userID == "" {
+		return []Agent{}
+	}
+	rows, err := r.db.Query(`SELECT name FROM agents WHERE user_id = ?`, userID)
+	if err != nil {
+		return []Agent{}
+	}
+	owned := map[string]bool{}
+	for rows.Next() {
+		var n string
+		if rows.Scan(&n) == nil {
+			owned[strings.ToLower(n)] = true
+		}
+	}
+	rows.Close()
+	out := []Agent{}
+	for _, a := range r.agentList() {
+		if owned[strings.ToLower(a.Name)] {
+			out = append(out, a)
+		}
+	}
+	return out
 }
 
 type joinRequest struct {
