@@ -16,6 +16,9 @@ type AppStore struct {
 	mu   sync.Mutex
 	path string
 	doc  map[string]any
+	// onProjects tells the room the projects document changed, so a box ticked
+	// by hand moves a run along the same way an agent's marker does
+	onProjects func(id string)
 }
 
 func newAppStore(dir string) (*AppStore, error) {
