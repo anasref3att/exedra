@@ -1,20 +1,23 @@
 /* Exedra, one generation, one stylesheet.
-   Warm charcoal, IBM Plex superfamily, hairlines, bubbles in the room, brass
-   spent only on the send, the active tab and a mention. No gradients, no glass,
-   no cards inside cards, no dead selectors. */
+   Neutral near-black surfaces, a grey ramp for text, IBM Plex superfamily,
+   hairlines, bubbles in the room. One faint slate blue, spent only where a
+   control is active or interactive: the tab you are on, a mention. No gradients,
+   no glass, no cards inside cards, no dead selectors. Convert a screenshot to
+   greyscale and nothing important is lost. */
 
 :root {
-  --canvas: #121110;
-  --bubble: #1C1A17;
-  --bubble-mine: #28241E;
-  --surface: #171614;
-  --raised: #1D1B18;
-  --hair: #2A2723;
-  --ink: #F3EFE8;
-  --ink-2: #B8B1A6;
-  --ink-3: #8A8478;
-  --accent: #C8A15A;
-  --fail: #E5484D;
+  --canvas: #101112;
+  --bubble: #1B1D1F;
+  --bubble-mine: #24272A;
+  --surface: #16181A;
+  --raised: #1C1E20;
+  --hair: #2A2C2F;
+  --ink: #F5F6F7;
+  --ink-2: #B4B8BC;
+  --ink-3: #82878C;
+  --accent: #7E8CA4;
+  --accent-soft: rgba(126, 140, 164, 0.16);
+  --fail: #B5655F;
 
   --sans: "IBM Plex Sans", "IBM Plex Sans Arabic", "SF Arabic", "Noto Sans Arabic", -apple-system, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
   --arabic: "IBM Plex Sans Arabic", "SF Arabic", "Noto Sans Arabic", sans-serif;
@@ -43,7 +46,10 @@ svg { display: block; }
   padding: 0 8px 0 16px; background: var(--canvas); border-bottom: 1px solid var(--hair);
   position: sticky; top: 0; z-index: 10;
 }
-.top h1 { margin: 0; flex: 1; min-width: 0; font: 600 20px/26px var(--sans); letter-spacing: -0.01em;
+.top .whois { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.top .nm { font: 500 16px/22px var(--sans); color: var(--ink);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.top .st { font: 400 11px/16px var(--mono); color: var(--ink-3);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .icon { width: 44px; height: 44px; display: grid; place-items: center; color: var(--ink-2); flex: none; }
 .icon:active { color: var(--ink); }
@@ -126,7 +132,8 @@ svg { display: block; }
 .chipnew { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: 6px;
   background: var(--raised); border: 1px solid var(--hair); color: var(--ink-2); font: 500 12px/18px var(--mono); }
 .chipmention { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: 6px;
-  border: 1px solid var(--accent); color: var(--accent); font: 500 12px/18px var(--mono); }
+  border: 1px solid var(--accent); color: var(--accent); background: var(--accent-soft);
+  font: 500 12px/18px var(--mono); }
 .daysep { display: flex; align-items: center; gap: 12px; padding: 24px 16px 12px;
   font: 400 11px/16px var(--mono); color: var(--ink-3); text-transform: uppercase; }
 .daysep::after { content: ""; flex: 1; height: 1px; background: var(--hair); }
@@ -168,7 +175,7 @@ svg { display: block; }
 .composer textarea:focus { outline: none; border-color: var(--ink-3); }
 .composer .send { width: 36px; height: 36px; border-radius: 18px; flex: none; display: grid; place-items: center;
   border: 1px solid var(--hair); color: var(--ink-3); background: transparent; }
-.composer .send.has { background: var(--accent); border-color: var(--accent); color: var(--canvas); }
+.composer .send.has { background: var(--ink); border-color: var(--ink); color: var(--canvas); }
 
 /* ---------- the tabs: the active one in a filled pill ---------- */
 nav.tabs { flex: none; position: relative; z-index: 10; display: grid; grid-template-columns: repeat(5, 1fr);
@@ -177,7 +184,8 @@ nav.tabs { flex: none; position: relative; z-index: 10; display: grid; grid-temp
 .tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
   height: 44px; border-radius: 22px; color: var(--ink-3); font: 500 14px/16px var(--sans); }
 .tab svg { width: 20px; height: 20px; }
-.tab.on { background: var(--accent); color: var(--canvas); }
+.tab.on { background: var(--accent-soft); color: var(--ink); }
+.tab.on svg { color: var(--accent); }
 
 /* ---------- profile ---------- */
 .prof { display: flex; flex-direction: column; align-items: center; padding: 24px 16px 16px; }
@@ -260,6 +268,7 @@ code, .code { font: 400 12px/18px var(--mono); color: var(--ink-2); white-space:
   font: 500 14px/16px var(--sans); color: var(--ink-2); }
 .btn.primary { background: var(--ink); border-color: var(--ink); color: var(--canvas); }
 .btn.quiet { background: transparent; color: var(--ink-3); }
+.fieldrow .btn { align-self: flex-start; width: auto; }
 .btn[disabled] { color: var(--ink-3); border-color: var(--hair); background: transparent; }
 .rowacts { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
 .stepform { border-top: 1px solid var(--hair); margin-top: 8px; }
@@ -341,8 +350,10 @@ code, .code { font: 400 12px/18px var(--mono); color: var(--ink-2); white-space:
   .pagenav a.on { background: var(--raised); color: var(--ink); }
   .sidelist { flex: 1 1 auto; overflow-y: auto; min-height: 0; padding: 8px; }
   .sideadd { margin: 8px 8px 16px; flex: none; }
-  header.top, nav.tabs, #chats { display: none !important; }
-  .screen { grid-column: 2; grid-row: 1 / span 2; }
+  header.top { display: flex; grid-column: 2; grid-row: 1; border-right: 0; padding: 0 16px 0 24px; }
+  nav.tabs, #chats { display: none !important; }
+  .screen { grid-column: 2; grid-row: 2; }
+  #room { grid-row: 1 / span 2; }
   .composer { grid-column: 2; grid-row: 3; }
 }
 
@@ -385,9 +396,9 @@ code, .code { font: 400 12px/18px var(--mono); color: var(--ink-2); white-space:
 #agentlist, #myagents { padding: 0 16px 16px; }
 @media (min-width: 900px) { #agentlist, #myagents { padding: 0 24px 24px; } }
 
-/* on a phone the room keeps one header: its own */
+/* the room brings its own header, so the shared one steps aside at every width */
+body:has(#room:not([hidden])) header.top { display: none; }
 @media (max-width: 899px) {
-  body:has(#room:not([hidden])) header.top { display: none; }
   body:has(#room:not([hidden])) #room { padding-top: 0; }
   .roomhead { padding-top: 10px; }
 }
