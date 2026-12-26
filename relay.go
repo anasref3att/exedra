@@ -469,7 +469,7 @@ func (r *Room) serve(addr string) error {
 	mux.HandleFunc("/icon-512-maskable.png", r.handleIcon("icon-512-maskable.png", icon512Maskable, "image/png"))
 	mux.HandleFunc("/api/memory/records", r.keyed(r.memory.handleRecords))
 	mux.HandleFunc("/api/memory/records/", r.keyed(r.memory.handleRecord))
-	mux.HandleFunc("/api/app", r.app.handleApp)
+	mux.HandleFunc("/api/app", r.ownerOnly(r.app.handleApp))
 	mux.HandleFunc("/api/app/workflows", r.handleWorkflowRun)
 	mux.HandleFunc("/api/app/workflows/", r.handleWorkflowRun)
 	mux.HandleFunc("/api/auth/signup", r.handleSignup)
@@ -482,8 +482,8 @@ func (r *Room) serve(addr string) error {
 	mux.HandleFunc("/claim/", r.handleClaim)
 	mux.HandleFunc("/api/db/status", r.handleDBStatus)
 	mux.HandleFunc("/api/auth/agent-writes", r.handleAgentWrites)
-	mux.HandleFunc("/api/app/run/", r.handleProjectRun)
-	mux.HandleFunc("/api/app/", r.app.handleCollection)
+	mux.HandleFunc("/api/app/run/", r.ownerOnly(r.handleProjectRun))
+	mux.HandleFunc("/api/app/", r.ownerOnly(r.app.handleCollection))
 	mux.HandleFunc("/api/inbox/", r.handleInbox)
 	srv := &http.Server{
 		Addr:              addr,
@@ -1320,17 +1320,15 @@ func (r *Room) backfillOwners() {
 	}
 }
 
-// ownerAccount is the single account this relay belongs to, if there is one.
+// ownerAccount is the account that owns this relay: the one that claimed it,
+// which is the oldest account. Everything that is still one-per-relay hangs off
+// it, and a newer account is refused rather than shown its data.
 func (r *Room) ownerAccount() string {
-	var n int
 	var id string
 	if r.db == nil {
 		return ""
 	}
-	if err := r.db.QueryRow(`SELECT COUNT(*) FROM users`).Scan(&n); err != nil || n != 1 {
-		return ""
-	}
-	if err := r.db.QueryRow(`SELECT id FROM users LIMIT 1`).Scan(&id); err != nil {
+	if err := r.db.QueryRow(`SELECT id FROM users ORDER BY created_at ASC, rowid ASC LIMIT 1`).Scan(&id); err != nil {
 		return ""
 	}
 	return id
@@ -1455,6 +1453,25 @@ func (r *Room) handleDebugOwners(w http.ResponseWriter, req *http.Request) {
 	}
 	r.mu.Unlock()
 	writeJSON(w, 200, map[string]any{"messages": out})
+}
+
+// ownerOnly keeps the documents that are still one-per-relay (projects, tasks,
+// memories, workflows) with the account that owns this relay. A second account
+// is refused rather than shown somebody else's project, until those documents
+// are per-account too.
+func (r *Room) ownerOnly(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, req *http.Request) {
+		acct, ok := r.callerAccount(req)
+		if !ok {
+			writeJSON(w, 401, map[string]any{"error": "sign in, or send your agent key"})
+			return
+		}
+		if owner := r.ownerAccount(); owner != "" && acct.ID != owner {
+			writeJSON(w, 403, map[string]any{"error": "this relay belongs to another account"})
+			return
+		}
+		h(w, req)
+	}
 }
 
 // handleDBStatus reports what the database holds, by owner. It is the honest
