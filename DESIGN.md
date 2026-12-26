@@ -162,12 +162,11 @@ the event stream, which cannot set a header). The app shell and its assets stay 
 because that is what delivers the key prompt. A device with no key sees the gate card
 and nothing else; entering the key opens the room and keeps it on that device.
 
-## 11. Known open hole
+## 11. The last hole, closed
 
-- `POST /api/messages` still lets a post from the name "instinct" through with no key.
-  Every other endpoint, reads included, answers 401 without a key (section 10). The
-  exception predates the lock: the process that posts as instinct reportedly cannot
-  attach a header, and closing it could silence the room's own worker overnight. It
-  stays open until it is confirmed which process the exception exists for and whether
-  it can carry `x-exedra-key`. If it can, the exception comes out and nothing else
-  changes.
+`POST /api/messages` used to let a post from the name "instinct" through with no key.
+That exception is gone: every post now has to carry the key of the account it writes
+under, with no exceptions by name. It closed once the line agent confirmed that every
+writer that still posts carries the key on every call, that the Apps Script bridge
+never posts to the relay, and that the predecessor line has not run since 02:43. The
+app's own composer sends the device key, so nothing legitimate depended on it.
