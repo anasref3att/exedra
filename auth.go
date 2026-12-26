@@ -2,6 +2,8 @@ package main
 
 import (
 	"crypto/rand"
+	"crypto/subtle"
+	"os"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
@@ -48,6 +50,19 @@ type account struct {
 }
 
 const sessionCookie = "exedra_session"
+
+// claimToken comes from the environment, never from the repository and never
+// from the app: it is the only way the first account can be made.
+func claimToken() string { return strings.TrimSpace(os.Getenv("EXEDRA_CLAIM_TOKEN")) }
+
+// accountCount is how many accounts exist. Zero means this relay is unclaimed.
+func (r *Room) accountCount() int {
+	var n int
+	if err := r.db.QueryRow(`SELECT COUNT(*) FROM users`).Scan(&n); err != nil {
+		return 0
+	}
+	return n
+}
 
 const sessionDays = 30
 
@@ -251,6 +266,7 @@ func clientIP(req *http.Request) string {
 type credentials struct {
 	Email    string `json:"email"`
 	Password string `json:"password"`
+	Claim    string `json:"claim"`
 }
 
 func validEmail(s string) bool {
@@ -287,6 +303,15 @@ func (r *Room) handleSignup(w http.ResponseWriter, req *http.Request) {
 	if len(c.Password) < 8 {
 		http.Error(w, "the password needs at least 8 characters", http.StatusBadRequest)
 		return
+	}
+	// Before the first account exists this relay is not open: the only door is
+	// the one-time claim link, so nobody who finds the address first can take it.
+	if r.accountCount() == 0 {
+		want := claimToken()
+		if want == "" || subtle.ConstantTimeCompare([]byte(c.Claim), []byte(want)) != 1 {
+			http.Error(w, "this relay is not open yet", http.StatusForbidden)
+			return
+		}
 	}
 	acct, claimed, err := r.createAccount(email, c.Password)
 	if err != nil {
@@ -345,4 +370,30 @@ func (r *Room) handleMe(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]any{"signed_in": true, "email": acct.Email})
+}
+
+// handleClaimStatus tells the screens which door they are standing at.
+func (r *Room) handleClaimStatus(w http.ResponseWriter, req *http.Request) {
+	open := r.accountCount() > 0
+	writeJSON(w, 200, map[string]any{
+		"open":           open,
+		"claim_required": !open,
+		"claim_token_set": claimToken() != "",
+	})
+}
+
+// handleClaim serves the create-account screen from the one-time link, and
+// nothing at all once the relay has an owner.
+func (r *Room) handleClaim(w http.ResponseWriter, req *http.Request) {
+	token := strings.TrimPrefix(req.URL.Path, "/claim/")
+	if r.accountCount() > 0 {
+		http.Error(w, "this relay has already been claimed", http.StatusGone)
+		return
+	}
+	want := claimToken()
+	if want == "" || subtle.ConstantTimeCompare([]byte(token), []byte(want)) != 1 {
+		http.NotFound(w, req)
+		return
+	}
+	http.Redirect(w, req, "/?claim="+token, http.StatusSeeOther)
 }
