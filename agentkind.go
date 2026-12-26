@@ -116,6 +116,28 @@ func (r *Room) promptForAgent(acc *Account, base string) string {
 	return kindOf(acc.Name).setup(acc.Name, base, acc.Key) + "\n\n" + r.promptFor(acc, base)
 }
 
+// agentNamesFor is every name this account has on its roster, whether or not it
+// has spoken yet: the row is made when the agent joins, so a silent agent still
+// has its own key and its own prompt.
+func (r *Room) agentNamesFor(userID string) []string {
+	if r.db == nil || userID == "" {
+		return nil
+	}
+	rows, err := r.db.Query(`SELECT name FROM agents WHERE user_id = ? ORDER BY name`, userID)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var name string
+		if rows.Scan(&name) == nil {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
 // handleKinds lists the agents the page offers and which of them this account
 // already has on the line.
 func (r *Room) handleKinds(w http.ResponseWriter, req *http.Request) {
@@ -129,10 +151,11 @@ func (r *Room) handleKinds(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	onLine := map[string]bool{}
-	agents := r.agentsFor(userID)
-	for _, a := range agents {
-		onLine[strings.ToLower(a.Name)] = true
+	names := r.agentNamesFor(userID)
+	for _, name := range names {
+		onLine[strings.ToLower(name)] = true
 	}
+	agents := r.agentsFor(userID)
 	out := make([]map[string]any, 0, len(agentKinds))
 	for _, k := range agentKinds {
 		out = append(out, map[string]any{
