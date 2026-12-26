@@ -377,7 +377,7 @@
     cur.forEach(function (n) { if (String(n).toLowerCase() === String(state.me).toLowerCase()) mine = true; });
     fetch('/api/reactions', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-exedra-key': appKey() },
       body: JSON.stringify({ from: state.me, message_id: Number(id), emoji: emoji, action: mine ? 'remove' : 'add' })
     }).then(function (r) {
       if (!r.ok) throw new Error('reaction failed (' + r.status + ')');
@@ -449,7 +449,7 @@
 
     fetch('/api/messages', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-exedra-key': appKey() },
       body: JSON.stringify(body)
     }).then(function (r) {
       if (!r.ok) {
