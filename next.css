@@ -317,13 +317,17 @@ code { font: 400 12px/18px var(--mono); color: var(--ink-2); }
   #room { grid-row: 1 / span 2; }
   .composer { grid-column: 2; grid-row: 3; padding: 12px 24px 16px; }
   #room { border-left: 0; }
-  .roomhead { padding: 10px 24px 10px; }
+  /* One column for the whole room: the header, the messages and the composer
+     share this width and these gutters, so the composer's right edge is the
+     same edge a full bubble ends on. Nothing else about the room moves. */
+  .roomhead { max-width: 720px; width: 100%; margin: 0 auto; padding: 10px 0; }
   .feed { padding: 12px 0 16px; }
-  .msg { padding: 4px 24px; }
-  .msg .body { max-width: 620px; }
-  .daysep, .sysline, .newdiv { padding-left: 24px; padding-right: 24px; }
-  #room .feed { max-width: 760px; width: 100%; margin: 0 auto; }
-  .composer .cl2, .composer .cl1 { max-width: 760px; margin-left: auto; margin-right: auto; }
+  .msg { padding: 4px 0; }
+  .msg .body { max-width: 100%; }
+  .daysep, .sysline, .newdiv { padding-left: 0; padding-right: 0; }
+  #room .feed { max-width: 720px; width: 100%; margin: 0 auto; }
+  .composer { max-width: 720px; width: 100%; margin: 0 auto; padding: 12px 0 16px; }
+  .composer .cl2, .composer .cl1 { max-width: 720px; margin-left: auto; margin-right: auto; }
   .list { max-width: 720px; margin: 0 auto; padding: 8px 24px 24px; }
   #agents .list, #profile .list { padding: 0 24px 24px; }
   .sect { padding: 0 24px 24px; }
