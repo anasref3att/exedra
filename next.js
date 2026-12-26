@@ -49,6 +49,7 @@
   function gateShow(msg) {
     var g = $('gate');
     if (!g) return;
+    document.body.classList.add('gated');
     g.hidden = false;
     var e = $('gateerr');
     if (e) { e.hidden = !msg; e.textContent = msg || ''; }
@@ -56,6 +57,7 @@
   function gateHide() {
     var g = $('gate');
     if (g) g.hidden = true;
+    document.body.classList.remove('gated');
   }
 
   function $(id) { return document.getElementById(id); }
