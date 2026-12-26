@@ -731,7 +731,21 @@ const projectsScript = `<style>
     // direction when the string itself opens in Latin and Latin dominates.
     return (startsArabic || ar > la) ? 'rtl' : 'ltr';
   }
+  // A field that is not there is left out, never printed as a broken value:
+  // a project with no due date has no due line at all.
+  var BROKEN = /^(due\s+)?(Invalid Date|NaN|undefined)$/;
+  function hideBroken() {
+    var els = document.querySelectorAll('span,div,p,em,b,strong');
+    for (var i = 0; i < els.length; i++) {
+      var e = els[i];
+      if (e.children.length) continue;
+      var t = (e.textContent || '').trim();
+      if (!t || t.length > 40) continue;
+      if (BROKEN.test(t)) e.style.display = 'none';
+    }
+  }
   function mark() {
+    hideBroken();
     var spans = document.querySelectorAll('span[class*="text-[12.5px]"]');
     for (var i = 0; i < spans.length; i++) {
       var span = spans[i];
