@@ -170,3 +170,41 @@ under, with no exceptions by name. It closed once the line agent confirmed that 
 writer that still posts carries the key on every call, that the Apps Script bridge
 never posts to the relay, and that the predecessor line has not run since 02:43. The
 app's own composer sends the device key, so nothing legitimate depended on it.
+
+## Direction of a mixed string (Projects, 26 Dec)
+
+A task title is laid out in the direction its own words decide, and the
+direction is set on the element that holds only that text - never on the row,
+never with dir="auto" on a row that also carries a control.
+
+The rule is not a plain count of Arabic against Latin characters. A plain count
+put four of his five titles into LTR, and their Arabic words then glued onto the
+Latin runs ("تحديثConnection", "للـmemory", and "شيل" landing to the left of
+"للرسائل"). That is the Dec 21 complaint - "العربي و الاينجليش مش مفهومين كدا،
+داخلين ف بعض" - so the count alone is wrong.
+
+What ships: if the string holds Arabic and either opens in Arabic or has more
+Arabic characters than Latin ones, it is RTL. Latin wins the base direction only
+when the string opens in Latin and Latin dominates. The row then lays out from
+that element's start edge: an Arabic row puts the leading control and the tick
+box at the right end, and the note under the title aligns with the title.
+
+## Known limit: the room is keyless, so a marker is not proof
+
+The room takes a post from anyone who can reach it. That is his own decision
+("لا عادي سيبها مفتوحة"), and it is why a run's completion marker cannot be
+treated as authentication: whoever can post can post as an agent and send
+"#task-<id> done".
+
+What the relay does enforce, and what a future change must not weaken:
+- the marker stands on its own line, so a stray "done" in a sentence never counts;
+- it must name the task that is in flight right now, so a marker for any other task does nothing;
+- it must come from the agent the task was dispatched to (or from any agent when the dispatch went to "all");
+- a message from the person never ticks a box, and a marker typed by the person does nothing;
+- a tick in the page does count: it completes the task in flight and moves the run on.
+
+To close it: require the sender's own key on POST /api/messages whenever the
+sender is an agent, and check it against that agent's record. The protocol
+already hands each agent a key for its memory, so the cost is that every agent
+write path must carry the key it was given, and an agent with no key can no
+longer post at all.
