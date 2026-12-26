@@ -1,6 +1,7 @@
 package main
 
 import (
+	"database/sql"
 	"bufio"
 	"encoding/json"
 	"fmt"
@@ -84,6 +85,9 @@ type Room struct {
 	reactsPath string
 	// one run per project: a single task in flight, dispatched to the room
 	runs map[string]*projectRun
+	// the database: users, sessions and every row the interface keeps
+	db            *sql.DB
+	legacyCounts  map[string]int
 }
 
 func newRoom(dir, me string) (*Room, error) {
@@ -156,6 +160,16 @@ func newRoom(dir, me string) (*Room, error) {
 	}
 	r.app = store
 	store.onProjects = r.onProjectsChanged
+	db, err := openDB(dir)
+	if err != nil {
+		return nil, err
+	}
+	r.db = db
+	counts, err := importLegacy(db, dir)
+	if err != nil {
+		return nil, err
+	}
+	r.legacyCounts = counts
 	return r, nil
 }
 
@@ -438,6 +452,7 @@ func (r *Room) serve(addr string) error {
 	mux.HandleFunc("/api/app", r.app.handleApp)
 	mux.HandleFunc("/api/app/workflows", r.handleWorkflowRun)
 	mux.HandleFunc("/api/app/workflows/", r.handleWorkflowRun)
+	mux.HandleFunc("/api/db/status", r.handleDBStatus)
 	mux.HandleFunc("/api/app/run/", r.handleProjectRun)
 	mux.HandleFunc("/api/app/", r.app.handleCollection)
 	mux.HandleFunc("/api/inbox/", r.handleInbox)
@@ -1190,6 +1205,21 @@ func (a *AppStore) tickTask(projectID, id, by string) bool {
 		}
 	}
 	return false
+}
+
+// handleDBStatus reports what the database holds, by owner. It is the honest
+// answer to "did the migration land", and it carries no row content.
+func (r *Room) handleDBStatus(w http.ResponseWriter, req *http.Request) {
+	if r.db == nil {
+		http.Error(w, "no database", http.StatusServiceUnavailable)
+		return
+	}
+	counts, err := dbCounts(r.db)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"counts": counts, "legacy_import": r.legacyCounts})
 }
 
 // handleInbox is one agent's side of the room: the messages addressed to it or
