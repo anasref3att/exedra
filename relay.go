@@ -82,6 +82,8 @@ type Room struct {
 	// reactions live beside the messages, in the order they were made
 	reacts     []reaction
 	reactsPath string
+	// one run per project: a single task in flight, dispatched to the room
+	runs map[string]*projectRun
 }
 
 func newRoom(dir, me string) (*Room, error) {
@@ -90,6 +92,7 @@ func newRoom(dir, me string) (*Room, error) {
 	}
 	r := &Room{
 		agents:  map[string]*Agent{},
+		runs:    map[string]*projectRun{},
 		subs:    map[int]*subscriber{},
 		ops:     map[string]int64{},
 		me:      me,
@@ -434,6 +437,7 @@ func (r *Room) serve(addr string) error {
 	mux.HandleFunc("/api/app", r.app.handleApp)
 	mux.HandleFunc("/api/app/workflows", r.handleWorkflowRun)
 	mux.HandleFunc("/api/app/workflows/", r.handleWorkflowRun)
+	mux.HandleFunc("/api/app/run/", r.handleProjectRun)
 	mux.HandleFunc("/api/app/", r.app.handleCollection)
 	mux.HandleFunc("/api/inbox/", r.handleInbox)
 	srv := &http.Server{
@@ -611,6 +615,68 @@ const identityScript = `<style>
   mark();
   new MutationObserver(schedule).observe(document.documentElement, { childList: true, subtree: true });
   setInterval(mark, 1200);
+
+  // the run line: which task is in flight, who has it, and a way to stop it
+  function cardFor(name) {
+    var heads = [].slice.call(document.querySelectorAll('h3'));
+    for (var i = 0; i < heads.length; i++) {
+      if ((heads[i].textContent || '').trim() !== name) continue;
+      var el = heads[i];
+      while (el && !el.querySelector('[data-task-row]')) el = el.parentElement;
+      return el;
+    }
+    return null;
+  }
+  function paintRuns() {
+    fetch('/api/app/projects').then(function (r) { return r.json(); }).then(function (d) {
+      (d.items || []).forEach(function (p) {
+        fetch('/api/app/run/' + encodeURIComponent(p.id)).then(function (r) { return r.json(); }).then(function (d2) {
+          var run = d2 && d2.run;
+          var card = cardFor(p.name || p.id);
+          if (!card) return;
+          var row = card.querySelector('[data-task-row]');
+          if (!row) return;
+          var host = row.parentElement;
+          var line = card.querySelector('[data-runline]');
+          if (!run) {
+            if (line) line.parentNode.removeChild(line);
+            return;
+          }
+          if (!line) {
+            line = document.createElement('div');
+            line.setAttribute('data-runline', '1');
+            line.className = 'label';
+            line.style.marginBottom = '8px';
+            host.parentNode.insertBefore(line, host);
+          }
+          var text = run.state === 'running'
+            ? 'Running: ' + run.title + ' - ' + run.owner
+            : run.state === 'waiting'
+              ? 'Waiting on you: ' + run.title + (run.reason ? ' - ' + run.reason : '')
+              : run.state === 'stopped'
+                ? 'Stopped: ' + run.title
+                : 'Finished: ' + (run.title || 'every task is ticked');
+          line.textContent = text;
+          if (run.state === 'running' || run.state === 'waiting') {
+            var b = line.querySelector('button');
+            if (!b) {
+              b = document.createElement('button');
+              b.textContent = 'Stop';
+              b.style.cssText = 'margin-inline-start:8px;font:inherit;color:var(--dim);border:1px solid var(--line);border-radius:8px;padding:2px 8px;background:transparent';
+              b.addEventListener('click', function () {
+                fetch('/api/app/run/' + encodeURIComponent(p.id) + '/stop', { method: 'POST' }).then(paintRuns);
+              });
+              line.appendChild(b);
+            }
+          } else {
+            var old = line.querySelector('button');
+            if (old) old.parentNode.removeChild(old);
+          }
+        }).catch(function () {});
+      });
+    }).catch(function () {});
+  }
+  setInterval(paintRuns, 5000);
 })();
 </script>`
 
@@ -688,6 +754,351 @@ const projectsScript = `<style>
   setInterval(mark, 1200);
 })();
 </script>`
+
+// projectRun is one run of one project: exactly one task in flight, sent to
+// the room, waiting for its owner to say it is done. The relay never ticks a
+// box on its own: it ticks only on the task's own marker from an agent.
+type projectRun struct {
+	Project      string    `json:"project"`
+	Task         string    `json:"task"`
+	Title        string    `json:"title"`
+	Owner        string    `json:"owner"`
+	State        string    `json:"state"` // running, waiting, stopped, done
+	Reason       string    `json:"reason,omitempty"`
+	StartedAt    string    `json:"started_at"`
+	DispatchedAt time.Time `json:"-"`
+}
+
+func (r *Room) runsLocked() map[string]*projectRun {
+	if r.runs == nil {
+		r.runs = map[string]*projectRun{}
+	}
+	return r.runs
+}
+
+// runState is what the page shows: a run that has heard nothing for a while
+// reads as waiting, never as running.
+func (r *Room) runState(project string) *projectRun {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	run := r.runsLocked()[project]
+	if run == nil {
+		return nil
+	}
+	out := *run
+	if out.State == "running" && time.Since(out.DispatchedAt) > 15*time.Minute {
+		out.State = "waiting"
+		out.Reason = "no reply from " + out.Owner + " yet"
+	}
+	return &out
+}
+
+func (r *Room) handleProjectRun(w http.ResponseWriter, req *http.Request) {
+	rest := strings.TrimPrefix(req.URL.Path, "/api/app/run/")
+	project, action, _ := strings.Cut(rest, "/")
+	project = strings.TrimSpace(project)
+	if project == "" {
+		http.Error(w, "project is required", http.StatusBadRequest)
+		return
+	}
+	switch {
+	case req.Method == http.MethodGet && action == "":
+		writeJSON(w, 200, map[string]any{"run": r.runState(project)})
+	case req.Method == http.MethodPost && action == "":
+		r.startRun(w, project)
+	case req.Method == http.MethodPost && action == "stop":
+		r.stopRun(w, project)
+	default:
+		http.NotFound(w, req)
+	}
+}
+
+func (r *Room) startRun(w http.ResponseWriter, project string) {
+	r.mu.Lock()
+	cur := r.runsLocked()[project]
+	if cur != nil && (cur.State == "running" || cur.State == "waiting") {
+		r.mu.Unlock()
+		http.Error(w, "a run is already active on this project", http.StatusConflict)
+		return
+	}
+	r.mu.Unlock()
+
+	proj := r.app.project(project)
+	if proj == nil {
+		http.Error(w, "no such project", http.StatusNotFound)
+		return
+	}
+	var online []string
+	for _, a := range r.agentList() {
+		if a.Online && !strings.EqualFold(a.Name, r.me) {
+			online = append(online, a.Name)
+		}
+	}
+	if len(online) == 0 {
+		http.Error(w, "no agent is on the line right now, so there is nobody to run it", http.StatusConflict)
+		return
+	}
+	task := firstOpenTask(proj)
+	if task == nil {
+		http.Error(w, "every task in this project is done", http.StatusConflict)
+		return
+	}
+	owner := taskOwner(proj, task)
+	if owner == "" || strings.EqualFold(owner, "any") {
+		owner = lastWorker(proj)
+	}
+	if owner == "" {
+		owner = "all"
+	}
+	run := &projectRun{
+		Project:      project,
+		Task:         taskID(task),
+		Title:        taskTitle(task),
+		Owner:        owner,
+		State:        "running",
+		StartedAt:    time.Now().UTC().Format(time.RFC3339),
+		DispatchedAt: time.Now(),
+	}
+	r.mu.Lock()
+	r.runsLocked()[project] = run
+	r.mu.Unlock()
+	r.sendOnce("", Message{From: "relay", To: owner, Kind: "message", Text: dispatchText(proj, run)})
+	writeJSON(w, 200, map[string]any{"run": run})
+}
+
+func (r *Room) stopRun(w http.ResponseWriter, project string) {
+	r.mu.Lock()
+	run := r.runsLocked()[project]
+	if run == nil || (run.State != "running" && run.State != "waiting") {
+		r.mu.Unlock()
+		http.Error(w, "no run is active on this project", http.StatusConflict)
+		return
+	}
+	run.State = "stopped"
+	run.Reason = "stopped by hand"
+	title := run.Title
+	r.mu.Unlock()
+	r.sendOnce("", Message{From: "relay", To: r.me, Kind: "message",
+		Text: "Run stopped on \"" + project + "\". \"" + title + "\" stays open."})
+	writeJSON(w, 200, map[string]any{"run": run})
+}
+
+// checkRunMarkers is the only thing that ticks a box on a run: the exact
+// marker for the task in flight, written by an agent, never by the person.
+func (r *Room) checkRunMarkers(m Message) {
+	if strings.EqualFold(m.From, r.me) || strings.EqualFold(m.From, "relay") || m.From == "" {
+		return
+	}
+	r.mu.Lock()
+	var run *projectRun
+	for _, x := range r.runsLocked() {
+		if x.State == "running" && x.Task != "" {
+			run = x
+		}
+	}
+	r.mu.Unlock()
+	if run == nil {
+		return
+	}
+	done := "#task-" + run.Task + " done"
+	blocked := "#task-" + run.Task + " blocked"
+	if hasMarker(m.Text, done) {
+		if !r.app.tickTask(run.Project, run.Task, m.From) {
+			return
+		}
+		proj := r.app.project(run.Project)
+		if proj == nil {
+			return
+		}
+		next := firstOpenTask(proj)
+		if next == nil {
+			r.mu.Lock()
+			run.State = "done"
+			run.Task = ""
+			r.mu.Unlock()
+			r.sendOnce("", Message{From: "relay", To: r.me, Kind: "message",
+				Text: "The run on \"" + projectName(proj) + "\" is finished: every task is ticked."})
+			return
+		}
+		owner := taskOwner(proj, next)
+		if owner == "" || strings.EqualFold(owner, "any") {
+			owner = lastWorker(proj)
+		}
+		if owner == "" {
+			owner = "all"
+		}
+		r.mu.Lock()
+		run.Task = taskID(next)
+		run.Title = taskTitle(next)
+		run.Owner = owner
+		run.State = "running"
+		run.DispatchedAt = time.Now()
+		r.mu.Unlock()
+		r.sendOnce("", Message{From: "relay", To: owner, Kind: "message", Text: dispatchText(proj, run)})
+		return
+	}
+	if hasMarker(m.Text, blocked) {
+		reason := reasonAfter(m.Text, blocked)
+		r.mu.Lock()
+		run.State = "waiting"
+		run.Reason = reason
+		title := run.Title
+		project := run.Project
+		r.mu.Unlock()
+		r.sendOnce("", Message{From: "relay", To: r.me, Kind: "message",
+			Text: "Waiting on you. \"" + title + "\" in " + project + " is still open: " + reason})
+	}
+}
+
+// hasMarker is exact: the marker stands on its own line, so a stray "done"
+// somewhere else in a conversation can never tick a box.
+func hasMarker(text, marker string) bool {
+	for _, line := range strings.Split(text, "\n") {
+		if strings.TrimSpace(line) == marker {
+			return true
+		}
+	}
+	return false
+}
+
+func reasonAfter(text, marker string) string {
+	lines := strings.Split(text, "\n")
+	for i, line := range lines {
+		if strings.TrimSpace(line) == marker {
+			for j := i - 1; j >= 0; j-- {
+				if t := strings.TrimSpace(lines[j]); t != "" {
+					return t
+				}
+			}
+			return "blocked"
+		}
+	}
+	return "blocked"
+}
+
+func dispatchText(proj map[string]any, run *projectRun) string {
+	var b strings.Builder
+	b.WriteString(run.Owner + " - a run is on, and this one is yours.\n\n")
+	b.WriteString("Project: " + projectName(proj) + "\n")
+	b.WriteString("Task: " + run.Title + "\n")
+	if goal := projectGoal(proj); goal != "" {
+		b.WriteString("Goal: " + goal + "\n")
+	}
+	b.WriteString("\nDo it now, here in this room, and answer with one line on what you changed.\n")
+	b.WriteString("Then put this exact line at the end of your reply:\n\n")
+	b.WriteString("#task-" + run.Task + " done\n\n")
+	b.WriteString("If something real stops you, say in one line what stopped you and end with:\n\n")
+	b.WriteString("#task-" + run.Task + " blocked")
+	return b.String()
+}
+
+func projectName(proj map[string]any) string {
+	if s, ok := proj["name"].(string); ok && s != "" {
+		return s
+	}
+	if s, ok := proj["id"].(string); ok {
+		return s
+	}
+	return "project"
+}
+
+func projectGoal(proj map[string]any) string {
+	s, _ := proj["goal"].(string)
+	return s
+}
+
+func projectTasks(proj map[string]any) []map[string]any {
+	raw, _ := proj["tasks"].([]any)
+	out := make([]map[string]any, 0, len(raw))
+	for _, t := range raw {
+		if m, ok := t.(map[string]any); ok {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+func firstOpenTask(proj map[string]any) map[string]any {
+	for _, t := range projectTasks(proj) {
+		if done, _ := t["done"].(bool); !done {
+			return t
+		}
+	}
+	return nil
+}
+
+func taskID(t map[string]any) string {
+	s, _ := t["id"].(string)
+	return s
+}
+
+func taskTitle(t map[string]any) string {
+	s, _ := t["title"].(string)
+	return s
+}
+
+func taskOwner(proj map[string]any, t map[string]any) string {
+	if s, ok := t["agentId"].(string); ok && s != "" {
+		return s
+	}
+	if s, ok := proj["owner"].(string); ok {
+		return s
+	}
+	return ""
+}
+
+func lastWorker(proj map[string]any) string {
+	last := ""
+	for _, t := range projectTasks(proj) {
+		if by, ok := t["doneBy"].(string); ok && by != "" && !strings.EqualFold(by, "any") {
+			last = by
+		}
+	}
+	return last
+}
+
+// project reads one project out of the shared document.
+func (a *AppStore) project(id string) map[string]any {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for _, it := range a.collection("projects") {
+		m, ok := it.(map[string]any)
+		if !ok {
+			continue
+		}
+		if s, _ := m["id"].(string); s == id {
+			return m
+		}
+	}
+	return nil
+}
+
+// tickTask ticks one box for an agent that claimed it with its marker.
+func (a *AppStore) tickTask(projectID, id, by string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for _, it := range a.collection("projects") {
+		m, ok := it.(map[string]any)
+		if !ok {
+			continue
+		}
+		if s, _ := m["id"].(string); s != projectID {
+			continue
+		}
+		for _, t := range projectTasks(m) {
+			if taskID(t) != id {
+				continue
+			}
+			t["done"] = true
+			t["doneBy"] = by
+			t["completedAt"] = time.Now().UTC().Format(time.RFC3339Nano)
+			a.bump()
+			a.save()
+			return true
+		}
+	}
+	return false
+}
 
 // handleInbox is one agent's side of the room: the messages addressed to it or
 // to everyone, after its cursor, in the same shape the page reads.
@@ -870,6 +1281,7 @@ func (r *Room) handleMessages(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	m := r.sendOnce(strings.TrimSpace(sr.OpKey), Message{From: sr.From, To: sr.To, Kind: sr.Kind, Text: sr.Text, ReplyTo: sr.ReplyTo})
+	go r.checkRunMarkers(m)
 	go r.pingAgent(m)
 	writeJSON(w, 200, m)
 }
