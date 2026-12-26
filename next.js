@@ -1239,54 +1239,24 @@
 
   function drawChats() {
     if (!chatList) return;
-    var agents = (state.agents || []).slice().sort(function (a, b) {
-      var la = threadOf(a.name), lb = threadOf(b.name);
-      var ta = la.length ? la[la.length - 1].ts : '';
-      var tb = lb.length ? lb[lb.length - 1].ts : '';
-      return tb.localeCompare(ta);
-    });
+    var agents = state.agents || [];
     var roomMsgs = threadOf(null);
     var roomLast = roomMsgs.length ? roomMsgs[roomMsgs.length - 1] : null;
     var unread = unreadCount();
 
-    var rows = [];
-    rows.push('<a class="conv" href="/next/room">' +
+    // One stream, so one row. Who a message is addressed to is the composer's
+    // job; the people on the line live on the Agents page.
+    var html = '<a class="conv" href="/next/room">' +
       '<span class="avstack"><span class="av">' + markOf('room') + '</span>' +
       (agents.length ? '<span class="av sm">' + markOf(agents[0].name) + '</span>' : '') + '</span>' +
       '<span class="convmain"><span class="convname">The room' +
         (unread ? ' <span class="badge">' + unread + '</span>' : '') + '</span>' +
         '<span class="convprev" dir="auto">' + esc(preview(roomLast)) + '</span></span>' +
-      '<span class="convday">' + esc(roomLast ? dayLabel(roomLast.ts) : '') + '</span></a>');
+      '<span class="convday">' + esc(roomLast ? dayLabel(roomLast.ts) : '') + '</span></a>';
 
-    agents.forEach(function (a) {
-      var th = threadOf(a.name);
-      var last = th.length ? th[th.length - 1] : null;
-      var n = th.filter(function (m) {
-        return Number(m.id) > lastRead() && String(m.to || '').toLowerCase() === String(state.me).toLowerCase()
-          && String(m.from).toLowerCase() === String(a.name).toLowerCase();
-      }).length;
-      rows.push('<button class="conv" type="button" data-agent="' + esc(a.name) + '">' +
-        '<span class="avstack"><span class="av">' + markOf(a.name) + '</span></span>' +
-        '<span class="convmain"><span class="convname">' + esc(a.name) +
-          (n ? ' <span class="badge">' + n + '</span>' : '') + '</span>' +
-          '<span class="convprev" dir="auto">' + esc(preview(last)) + '</span></span>' +
-        '<span class="convday">' + esc(last ? dayLabel(last.ts) : '') + '</span></button>');
-    });
-
-    var html = rows.join('');
     if (chatList) chatList.innerHTML = html;
     var side = $('sidelist');
     if (side) side.innerHTML = html;
-    var hosts = [chatList, side];
-    hosts.forEach(function (host) {
-      if (!host) return;
-      host.querySelectorAll('[data-agent]').forEach(function (b) {
-        b.addEventListener('click', function () {
-          showRoom(b.getAttribute('data-agent'));
-          history.replaceState({}, '', '/next/room');
-        });
-      });
-    });
   }
 
   /* ---------- agents ---------- */
