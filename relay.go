@@ -456,6 +456,8 @@ func (r *Room) serve(addr string) error {
 	mux.HandleFunc("/api/auth/signin", r.handleSignin)
 	mux.HandleFunc("/api/auth/signout", r.handleSignout)
 	mux.HandleFunc("/api/auth/me", r.handleMe)
+	mux.HandleFunc("/api/auth/claim-status", r.handleClaimStatus)
+	mux.HandleFunc("/claim/", r.handleClaim)
 	mux.HandleFunc("/api/db/status", r.handleDBStatus)
 	mux.HandleFunc("/api/app/run/", r.handleProjectRun)
 	mux.HandleFunc("/api/app/", r.app.handleCollection)
