@@ -93,6 +93,9 @@ func (a *AppStore) handleApp(w http.ResponseWriter, req *http.Request) {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
+		if a.onProjects != nil {
+			go a.onProjects("")
+		}
 		writeJSON(w, 200, map[string]any{"ok": true, "revision": rev})
 	default:
 		http.Error(w, "GET or PUT", http.StatusMethodNotAllowed)
