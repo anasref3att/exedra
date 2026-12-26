@@ -724,6 +724,48 @@ const identityScript = `<style>
     }).catch(function () {});
   }
   setInterval(paintRuns, 5000);
+
+  // Settings carries the account: the email he signed in with, and the way out.
+  var accountEmail = null;
+  function paintAccount() {
+    var tabs = [].slice.call(document.querySelectorAll('button')).filter(function (b) {
+      return ['Room', 'Memory', 'Appearance', 'Motion'].indexOf((b.textContent || '').trim()) >= 0;
+    });
+    if (!tabs.length) {
+      var old = document.querySelector('[data-account]');
+      if (old) old.parentNode.removeChild(old);
+      return;
+    }
+    var row = tabs[0].parentElement;
+    var host = row.parentElement;
+    var box = document.querySelector('[data-account]');
+    if (!box) {
+      box = document.createElement('div');
+      box.setAttribute('data-account', '1');
+      box.style.cssText = 'margin:18px 0 0';
+      box.innerHTML = '<div class="label mb-1.5">Account</div>' +
+        '<div class="card" style="padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px">' +
+        '<span data-account-email style="font:400 12.5px/1.4 Inter,sans-serif;color:var(--dim)"></span>' +
+        '<button data-signout type="button" style="flex:0 0 auto;height:32px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--dim);font:500 11.5px/1 Inter,sans-serif;cursor:pointer">Sign out</button>' +
+        '</div>';
+      host.insertBefore(box, row.nextSibling);
+      box.querySelector('[data-signout]').addEventListener('click', function () {
+        fetch('/api/auth/signout', { method: 'POST' }).then(function () { location.replace('/signin'); });
+      });
+    }
+    var label = box.querySelector('[data-account-email]');
+    if (accountEmail) {
+      label.textContent = accountEmail;
+      return;
+    }
+    fetch('/api/auth/me').then(function (r) { return r.json(); }).then(function (d) {
+      if (d && d.email) {
+        accountEmail = d.email;
+        label.textContent = d.email;
+      }
+    }).catch(function () {});
+  }
+  setInterval(paintAccount, 2000);
 })();
 </script>`
 
