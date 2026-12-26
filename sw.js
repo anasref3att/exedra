@@ -1,6 +1,6 @@
 // exedra: keeps the shell so the app opens when the phone has no signal, and
 // never caches the relay, so the room and the memory are always the live ones.
-const CACHE = 'exedra-shell-v3';
+const CACHE = 'exedra-shell-v4';
 const SHELL = [
   '/',
   '/next',
