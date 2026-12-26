@@ -469,7 +469,7 @@ func (r *Room) serve(addr string) error {
 	mux.HandleFunc("/icon-512-maskable.png", r.handleIcon("icon-512-maskable.png", icon512Maskable, "image/png"))
 	mux.HandleFunc("/api/memory/records", r.keyed(r.memory.handleRecords))
 	mux.HandleFunc("/api/memory/records/", r.keyed(r.memory.handleRecord))
-	mux.HandleFunc("/api/app", r.ownerOnly(r.app.handleApp))
+	mux.HandleFunc("/api/app", r.withAccount(r.app.handleApp))
 	mux.HandleFunc("/api/app/workflows", r.handleWorkflowRun)
 	mux.HandleFunc("/api/app/workflows/", r.handleWorkflowRun)
 	mux.HandleFunc("/api/auth/signup", r.handleSignup)
@@ -483,8 +483,8 @@ func (r *Room) serve(addr string) error {
 	mux.HandleFunc("/api/db/status", r.handleDBStatus)
 	mux.HandleFunc("/api/auth/agent-writes", r.handleAgentWrites)
 	mux.HandleFunc("/api/auth/account", r.handleDeleteAccount)
-	mux.HandleFunc("/api/app/run/", r.ownerOnly(r.handleProjectRun))
-	mux.HandleFunc("/api/app/", r.ownerOnly(r.app.handleCollection))
+	mux.HandleFunc("/api/app/run/", r.handleProjectRun)
+	mux.HandleFunc("/api/app/", r.withAccount(r.app.handleCollection))
 	mux.HandleFunc("/api/inbox/", r.handleInbox)
 	srv := &http.Server{
 		Addr:              addr,
@@ -883,6 +883,7 @@ const projectsScript = `<style>
 // the room, waiting for its owner to say it is done. The relay never ticks a
 // box on its own: it ticks only on the task's own marker from an agent.
 type projectRun struct {
+	User         string    `json:"-"`
 	Project      string    `json:"project"`
 	Task         string    `json:"task"`
 	Title        string    `json:"title"`
@@ -918,6 +919,11 @@ func (r *Room) runState(project string) *projectRun {
 }
 
 func (r *Room) handleProjectRun(w http.ResponseWriter, req *http.Request) {
+	acct, ok := r.callerAccount(req)
+	if !ok {
+		writeJSON(w, 401, map[string]any{"error": "sign in, or send your agent key"})
+		return
+	}
 	rest := strings.TrimPrefix(req.URL.Path, "/api/app/run/")
 	project, action, _ := strings.Cut(rest, "/")
 	project = strings.TrimSpace(project)
@@ -925,21 +931,22 @@ func (r *Room) handleProjectRun(w http.ResponseWriter, req *http.Request) {
 		http.Error(w, "project is required", http.StatusBadRequest)
 		return
 	}
+	key := acct.ID + "|" + project
 	switch {
 	case req.Method == http.MethodGet && action == "":
-		writeJSON(w, 200, map[string]any{"run": r.runState(project)})
+		writeJSON(w, 200, map[string]any{"run": r.runState(key)})
 	case req.Method == http.MethodPost && action == "":
-		r.startRun(w, project)
+		r.startRun(w, acct.ID, key, project)
 	case req.Method == http.MethodPost && action == "stop":
-		r.stopRun(w, project)
+		r.stopRun(w, key, project)
 	default:
 		http.NotFound(w, req)
 	}
 }
 
-func (r *Room) startRun(w http.ResponseWriter, project string) {
+func (r *Room) startRun(w http.ResponseWriter, userID, key, project string) {
 	r.mu.Lock()
-	cur := r.runsLocked()[project]
+	cur := r.runsLocked()[key]
 	if cur != nil && (cur.State == "running" || cur.State == "waiting") {
 		r.mu.Unlock()
 		http.Error(w, "a run is already active on this project", http.StatusConflict)
@@ -947,7 +954,7 @@ func (r *Room) startRun(w http.ResponseWriter, project string) {
 	}
 	r.mu.Unlock()
 
-	proj := r.app.project(project)
+	proj := r.app.projectFor(userID, project)
 	if proj == nil {
 		http.Error(w, "no such project", http.StatusNotFound)
 		return
@@ -975,6 +982,7 @@ func (r *Room) startRun(w http.ResponseWriter, project string) {
 		owner = "all"
 	}
 	run := &projectRun{
+		User:         userID,
 		Project:      project,
 		Task:         taskID(task),
 		Title:        taskTitle(task),
@@ -984,15 +992,15 @@ func (r *Room) startRun(w http.ResponseWriter, project string) {
 		DispatchedAt: time.Now(),
 	}
 	r.mu.Lock()
-	r.runsLocked()[project] = run
+	r.runsLocked()[key] = run
 	r.mu.Unlock()
 	r.sendOnce("", Message{From: "relay", To: owner, Kind: "message", Text: dispatchText(proj, run)})
 	writeJSON(w, 200, map[string]any{"run": run})
 }
 
-func (r *Room) stopRun(w http.ResponseWriter, project string) {
+func (r *Room) stopRun(w http.ResponseWriter, key, project string) {
 	r.mu.Lock()
-	run := r.runsLocked()[project]
+	run := r.runsLocked()[key]
 	if run == nil || (run.State != "running" && run.State != "waiting") {
 		r.mu.Unlock()
 		http.Error(w, "no run is active on this project", http.StatusConflict)
@@ -1030,14 +1038,14 @@ func (r *Room) checkRunMarkers(m Message) {
 	done := "#task-" + run.Task + " done"
 	blocked := "#task-" + run.Task + " blocked"
 	if hasMarker(m.Text, done) {
-		if !r.app.tickTask(run.Project, run.Task, m.From) {
+		if !r.app.tickTask(run.User, run.Project, run.Task, m.From) {
 			return
 		}
 		proj := r.app.project(run.Project)
 		if proj == nil {
 			return
 		}
-		r.dispatchNext(run.Project, proj)
+		r.dispatchNext(run, proj)
 		return
 	}
 	if hasMarker(m.Text, blocked) {
@@ -1055,11 +1063,8 @@ func (r *Room) checkRunMarkers(m Message) {
 
 // dispatchNext sends the next open task, or closes the run when nothing is
 // left. One task in flight, always.
-func (r *Room) dispatchNext(projectID string, proj map[string]any) {
+func (r *Room) dispatchNext(run *projectRun, proj map[string]any) {
 	next := firstOpenTask(proj)
-	r.mu.Lock()
-	run := r.runsLocked()[projectID]
-	r.mu.Unlock()
 	if run == nil {
 		return
 	}
@@ -1108,16 +1113,22 @@ func (r *Room) onProjectsChanged(projectID string) {
 		return
 	}
 	r.mu.Lock()
-	run := r.runsLocked()[projectID]
+	var run *projectRun
+	for _, x := range r.runsLocked() {
+		if x.Project == projectID && (x.State == "running" || x.State == "waiting") {
+			run = x
+		}
+	}
 	if run == nil || run.State != "running" || run.Task == "" {
 		r.mu.Unlock()
 		return
 	}
 	inFlight := run.Task
 	title := run.Title
+	userID := run.User
 	r.mu.Unlock()
 
-	proj := r.app.project(projectID)
+	proj := r.app.projectFor(userID, projectID)
 	if proj == nil {
 		return
 	}
@@ -1129,9 +1140,9 @@ func (r *Room) onProjectsChanged(projectID string) {
 		if !done {
 			return
 		}
-		r.sendOnce("", Message{From: "relay", To: r.me, Kind: "message",
+		r.sendOnce("", Message{From: "relay", To: r.me, Kind: "message", UserID: userID,
 			Text: "Ticked by hand: \"" + title + "\". The run moves on to the next task."})
-		r.dispatchNext(projectID, proj)
+		r.dispatchNext(run, proj)
 		return
 	}
 }
@@ -1244,6 +1255,22 @@ func lastWorker(proj map[string]any) string {
 	return last
 }
 
+// projectFor reads one project out of one account's document.
+func (a *AppStore) projectFor(userID, id string) map[string]any {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	doc := a.docFor(userID)
+	raw, _ := doc["projects"].([]any)
+	for _, it := range raw {
+		if m, ok := it.(map[string]any); ok {
+			if s, _ := m["id"].(string); s == id {
+				return m
+			}
+		}
+	}
+	return nil
+}
+
 // project reads one project out of the shared document.
 func (a *AppStore) project(id string) map[string]any {
 	a.mu.Lock()
@@ -1261,10 +1288,12 @@ func (a *AppStore) project(id string) map[string]any {
 }
 
 // tickTask ticks one box for an agent that claimed it with its marker.
-func (a *AppStore) tickTask(projectID, id, by string) bool {
+func (a *AppStore) tickTask(userID, projectID, id, by string) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	for _, it := range a.collection("projects") {
+	doc := a.docFor(userID)
+	raw, _ := doc["projects"].([]any)
+	for _, it := range raw {
 		m, ok := it.(map[string]any)
 		if !ok {
 			continue
@@ -1279,8 +1308,8 @@ func (a *AppStore) tickTask(projectID, id, by string) bool {
 			t["done"] = true
 			t["doneBy"] = by
 			t["completedAt"] = time.Now().UTC().Format(time.RFC3339Nano)
-			a.bump()
-			a.save()
+			doc["revision"] = float64(a.revision()) + 1
+			_ = a.saveDoc(userID)
 			return true
 		}
 	}
@@ -1454,6 +1483,19 @@ func (r *Room) handleDebugOwners(w http.ResponseWriter, req *http.Request) {
 	}
 	r.mu.Unlock()
 	writeJSON(w, 200, map[string]any{"messages": out})
+}
+
+// withAccount hands the caller's account to a handler that keeps one document
+// per account, so two accounts can never see the same list.
+func (r *Room) withAccount(h func(userID string, w http.ResponseWriter, req *http.Request)) http.HandlerFunc {
+	return func(w http.ResponseWriter, req *http.Request) {
+		acct, ok := r.callerAccount(req)
+		if !ok {
+			writeJSON(w, 401, map[string]any{"error": "sign in, or send your agent key"})
+			return
+		}
+		h(acct.ID, w, req)
+	}
 }
 
 // ownerOnly keeps the documents that are still one-per-relay (projects, tasks,
