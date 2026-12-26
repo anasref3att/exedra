@@ -2,7 +2,16 @@ package main
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
+	"database/sql"
 	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"net"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
 
 	"golang.org/x/crypto/bcrypt"
 )
@@ -29,4 +38,311 @@ func newSessionToken() (string, error) {
 		return "", err
 	}
 	return base64.RawURLEncoding.EncodeToString(b), nil
+}
+
+// ---- accounts, sessions and the two doors -------------------------------
+
+type account struct {
+	ID    string `json:"id"`
+	Email string `json:"email"`
+}
+
+const sessionCookie = "exedra_session"
+
+const sessionDays = 30
+
+// newUserID is a random id, not an email in disguise.
+func newUserID() (string, error) {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return "u_" + base64.RawURLEncoding.EncodeToString(b), nil
+}
+
+func tokenHash(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])
+}
+
+// createAccount inserts a user, and the very first one claims every legacy row
+// in the same transaction. If anything fails, nothing is written at all.
+func (r *Room) createAccount(email, password string) (account, map[string]int, error) {
+	id, err := newUserID()
+	if err != nil {
+		return account{}, nil, err
+	}
+	hash, err := hashPassword(password)
+	if err != nil {
+		return account{}, nil, err
+	}
+	tx, err := r.db.Begin()
+	if err != nil {
+		return account{}, nil, err
+	}
+	defer tx.Rollback()
+
+	var existing int
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM users`).Scan(&existing); err != nil {
+		return account{}, nil, err
+	}
+	if _, err := tx.Exec(`INSERT INTO users(id, email, password_hash, created_at) VALUES(?,?,?,?)`,
+		id, email, hash, time.Now().UTC().Format(time.RFC3339)); err != nil {
+		return account{}, nil, err
+	}
+	claimed := map[string]int{}
+	if existing == 0 {
+		// the catch-up import: agents come from the room log, which the file
+		// import cannot see, so they are filled in here before the claim
+		if err := importLegacyAgents(tx, r); err != nil {
+			return account{}, nil, err
+		}
+		claimed, err = claimLegacy(tx, id)
+		if err != nil {
+			return account{}, nil, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return account{}, nil, err
+	}
+	return account{ID: id, Email: email}, claimed, nil
+}
+
+// importLegacyAgents writes the agents the room knows about under the legacy
+// owner, so the first account claims them with everything else.
+func importLegacyAgents(tx *sql.Tx, r *Room) error {
+	seen := map[string]bool{}
+	for _, a := range r.agentList() {
+		if a.Name == "" || strings.EqualFold(a.Name, r.me) {
+			continue
+		}
+		seen[a.Name] = true
+		if _, err := tx.Exec(`INSERT OR IGNORE INTO agents(user_id, name, last_seen) VALUES(?,?,?)`,
+			legacyOwner, a.Name, a.Last); err != nil {
+			return err
+		}
+	}
+	for _, m := range r.messages(0, 0) {
+		if m.From == "" || seen[m.From] || strings.EqualFold(m.From, r.me) {
+			continue
+		}
+		seen[m.From] = true
+		if _, err := tx.Exec(`INSERT OR IGNORE INTO agents(user_id, name, last_seen) VALUES(?,?,?)`,
+			legacyOwner, m.From, m.TS); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (r *Room) lookupAccount(email string) (string, string, bool) {
+	var id, hash string
+	err := r.db.QueryRow(`SELECT id, password_hash FROM users WHERE email = ?`, email).Scan(&id, &hash)
+	if err != nil {
+		return "", "", false
+	}
+	return id, hash, true
+}
+
+func (r *Room) startSession(w http.ResponseWriter, userID string) error {
+	token, err := newSessionToken()
+	if err != nil {
+		return err
+	}
+	now := time.Now().UTC()
+	exp := now.Add(sessionDays * 24 * time.Hour)
+	if _, err := r.db.Exec(`INSERT INTO sessions(token_hash, user_id, created_at, last_seen, expires_at) VALUES(?,?,?,?,?)`,
+		tokenHash(token), userID, now.Format(time.RFC3339), now.Format(time.RFC3339), exp.Format(time.RFC3339)); err != nil {
+		return err
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     sessionCookie,
+		Value:    token,
+		Path:     "/",
+		HttpOnly: true,
+		Secure:   true,
+		SameSite: http.SameSiteLaxMode,
+		MaxAge:   sessionDays * 24 * 60 * 60,
+	})
+	return nil
+}
+
+// sessionAccount resolves the cookie to an account and renews the session as it
+// is used. An expired row is deleted, never silently accepted.
+func (r *Room) sessionAccount(req *http.Request) (account, bool) {
+	c, err := req.Cookie(sessionCookie)
+	if err != nil || c.Value == "" {
+		return account{}, false
+	}
+	var userID, expires string
+	err = r.db.QueryRow(`SELECT user_id, expires_at FROM sessions WHERE token_hash = ?`, tokenHash(c.Value)).Scan(&userID, &expires)
+	if err != nil {
+		return account{}, false
+	}
+	exp, err := time.Parse(time.RFC3339, expires)
+	if err != nil || time.Now().After(exp) {
+		_, _ = r.db.Exec(`DELETE FROM sessions WHERE token_hash = ?`, tokenHash(c.Value))
+		return account{}, false
+	}
+	now := time.Now().UTC()
+	_, _ = r.db.Exec(`UPDATE sessions SET last_seen = ?, expires_at = ? WHERE token_hash = ?`,
+		now.Format(time.RFC3339), now.Add(sessionDays*24*time.Hour).Format(time.RFC3339), tokenHash(c.Value))
+	var email string
+	if err := r.db.QueryRow(`SELECT email FROM users WHERE id = ?`, userID).Scan(&email); err != nil {
+		return account{}, false
+	}
+	return account{ID: userID, Email: email}, true
+}
+
+func (r *Room) endSession(w http.ResponseWriter, req *http.Request) {
+	if c, err := req.Cookie(sessionCookie); err == nil && c.Value != "" {
+		_, _ = r.db.Exec(`DELETE FROM sessions WHERE token_hash = ?`, tokenHash(c.Value))
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name: sessionCookie, Value: "", Path: "/", HttpOnly: true, Secure: true,
+		SameSite: http.SameSiteLaxMode, MaxAge: -1,
+	})
+}
+
+// ---- rate limiting ------------------------------------------------------
+
+type rateBucket struct {
+	count int
+	until time.Time
+}
+
+var rateMu sync.Mutex
+var rateMap = map[string]*rateBucket{}
+
+// allowRate is a small fixed window per key: enough to stop a script, small
+// enough to remember without a table.
+func allowRate(key string, limit int, window time.Duration) bool {
+	rateMu.Lock()
+	defer rateMu.Unlock()
+	now := time.Now()
+	b := rateMap[key]
+	if b == nil || now.After(b.until) {
+		rateMap[key] = &rateBucket{count: 1, until: now.Add(window)}
+		return true
+	}
+	if b.count >= limit {
+		return false
+	}
+	b.count++
+	return true
+}
+
+func clientIP(req *http.Request) string {
+	if h := req.Header.Get("X-Forwarded-For"); h != "" {
+		if i := strings.IndexByte(h, ','); i > 0 {
+			return strings.TrimSpace(h[:i])
+		}
+		return strings.TrimSpace(h)
+	}
+	host, _, err := net.SplitHostPort(req.RemoteAddr)
+	if err != nil {
+		return req.RemoteAddr
+	}
+	return host
+}
+
+// ---- the endpoints ------------------------------------------------------
+
+type credentials struct {
+	Email    string `json:"email"`
+	Password string `json:"password"`
+}
+
+func validEmail(s string) bool {
+	if len(s) < 3 || len(s) > 254 || strings.ContainsAny(s, " \t\r\n") {
+		return false
+	}
+	at := strings.IndexByte(s, '@')
+	if at <= 0 || at == len(s)-1 {
+		return false
+	}
+	dot := strings.LastIndexByte(s[at+1:], '.')
+	return dot > 0 && dot < len(s[at+1:])-1
+}
+
+func (r *Room) handleSignup(w http.ResponseWriter, req *http.Request) {
+	if req.Method != http.MethodPost {
+		http.Error(w, "POST only", http.StatusMethodNotAllowed)
+		return
+	}
+	if !allowRate("signup:"+clientIP(req), 5, time.Hour) {
+		http.Error(w, "too many attempts, try again later", http.StatusTooManyRequests)
+		return
+	}
+	var c credentials
+	if err := json.NewDecoder(http.MaxBytesReader(w, req.Body, 4096)).Decode(&c); err != nil {
+		http.Error(w, "bad json", http.StatusBadRequest)
+		return
+	}
+	email := strings.ToLower(strings.TrimSpace(c.Email))
+	if !validEmail(email) {
+		http.Error(w, "that does not look like an email address", http.StatusBadRequest)
+		return
+	}
+	if len(c.Password) < 8 {
+		http.Error(w, "the password needs at least 8 characters", http.StatusBadRequest)
+		return
+	}
+	acct, claimed, err := r.createAccount(email, c.Password)
+	if err != nil {
+		http.Error(w, "that email is already taken", http.StatusConflict)
+		return
+	}
+	if err := r.startSession(w, acct.ID); err != nil {
+		http.Error(w, "could not start a session", http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, 201, map[string]any{"ok": true, "email": acct.Email, "claimed": claimed})
+}
+
+func (r *Room) handleSignin(w http.ResponseWriter, req *http.Request) {
+	if req.Method != http.MethodPost {
+		http.Error(w, "POST only", http.StatusMethodNotAllowed)
+		return
+	}
+	if !allowRate("signin:"+clientIP(req), 10, 15*time.Minute) {
+		http.Error(w, "too many attempts, try again later", http.StatusTooManyRequests)
+		return
+	}
+	var c credentials
+	if err := json.NewDecoder(http.MaxBytesReader(w, req.Body, 4096)).Decode(&c); err != nil {
+		http.Error(w, "bad json", http.StatusBadRequest)
+		return
+	}
+	email := strings.ToLower(strings.TrimSpace(c.Email))
+	id, hash, ok := r.lookupAccount(email)
+	if !ok || !checkPassword(hash, c.Password) {
+		// one answer for a wrong password and for an address that does not
+		// exist: nothing here says which one it was
+		http.Error(w, "email or password is wrong", http.StatusUnauthorized)
+		return
+	}
+	if err := r.startSession(w, id); err != nil {
+		http.Error(w, "could not start a session", http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "email": email})
+}
+
+func (r *Room) handleSignout(w http.ResponseWriter, req *http.Request) {
+	if req.Method != http.MethodPost {
+		http.Error(w, "POST only", http.StatusMethodNotAllowed)
+		return
+	}
+	r.endSession(w, req)
+	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
+func (r *Room) handleMe(w http.ResponseWriter, req *http.Request) {
+	acct, ok := r.sessionAccount(req)
+	if !ok {
+		writeJSON(w, 401, map[string]any{"signed_in": false})
+		return
+	}
+	writeJSON(w, 200, map[string]any{"signed_in": true, "email": acct.Email})
 }
