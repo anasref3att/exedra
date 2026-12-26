@@ -190,6 +190,7 @@ func newRoom(dir, me string) (*Room, error) {
 		return nil, err
 	}
 	go r.dailyBackup()
+	startRefusalLog()
 	return r, nil
 }
 
@@ -1862,6 +1863,51 @@ func (r *Room) keyAgentName(req *http.Request) string {
 	return a.Name
 }
 
+// refusal counters: a read, a write or a reaction that was turned away, counted
+// per route and name so the log can show a client being refused without a line
+// per request. One line a minute, and only when something was refused.
+var (
+	refusalMu    sync.Mutex
+	refusalCount = map[string]int{}
+)
+
+func countRefusal(key string) {
+	refusalMu.Lock()
+	first := refusalCount[key] == 0
+	refusalCount[key]++
+	refusalMu.Unlock()
+	// a client that is refused for the first time is worth a line on its own;
+	// after that the minute line carries the count
+	if first {
+		log.Printf("refused: %s", key)
+	}
+}
+
+func startRefusalLog() {
+	go func() {
+		t := time.NewTicker(60 * time.Second)
+		for range t.C {
+			refusalMu.Lock()
+			if len(refusalCount) == 0 {
+				refusalMu.Unlock()
+				continue
+			}
+			keys := make([]string, 0, len(refusalCount))
+			for k := range refusalCount {
+				keys = append(keys, k)
+			}
+			sort.Strings(keys)
+			parts := make([]string, 0, len(keys))
+			for _, k := range keys {
+				parts = append(parts, fmt.Sprintf("%s=%d", k, refusalCount[k]))
+			}
+			refusalCount = map[string]int{}
+			refusalMu.Unlock()
+			log.Printf("refusals last minute: %s", strings.Join(parts, " "))
+		}
+	}()
+}
+
 // readRefused is the one answer a read gets when it may not read that name:
 // the same words and the same code whether the name belongs to another account
 // or to nobody, so a refusal never says whether a name exists.
@@ -1906,6 +1952,7 @@ func (r *Room) handleInbox(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	if name == "" || !r.onRosterOf(acct.ID, name) {
+		countRefusal("inbox:" + name)
 		readRefused(w)
 		return
 	}
@@ -2190,6 +2237,7 @@ func (r *Room) handleMessages(w http.ResponseWriter, req *http.Request) {
 		acct, ok = r.callerByKey(qkey)
 	}
 	if !ok || acct.ID == "" {
+		countRefusal("write:" + sr.From)
 		writeRefused(w)
 		return
 	}
@@ -2383,6 +2431,7 @@ func (r *Room) handleStream(w http.ResponseWriter, req *http.Request) {
 			return
 		}
 		if !r.onRosterOf(acct.ID, name) {
+			countRefusal("stream:" + name)
 			readRefused(w)
 			return
 		}

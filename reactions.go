@@ -127,6 +127,29 @@ func (r *Room) handleReactions(w http.ResponseWriter, req *http.Request) {
 	if rr.From == "" {
 		rr.From = r.me
 	}
+	// A reaction is a write: it needs the person signed into the account, or one
+	// of its agents with its own key, and it may only speak as a name on that
+	// account. A refusal is the same flat answer a refused write gets.
+	qkey := strings.TrimSpace(req.URL.Query().Get("key"))
+	acct, ok := r.callerAccountOrOwner(req)
+	if !ok {
+		acct, ok = r.callerByKey(qkey)
+	}
+	if !ok || acct.ID == "" {
+		countRefusal("reaction:" + rr.From)
+		writeRefused(w)
+		return
+	}
+	if agent := r.keyAgentName(req); agent != "" && !strings.EqualFold(agent, rr.From) {
+		countRefusal("reaction:" + rr.From)
+		writeRefused(w)
+		return
+	}
+	if !strings.EqualFold(rr.From, r.me) && !strings.EqualFold(rr.From, "human") && !r.onRosterOf(acct.ID, rr.From) {
+		countRefusal("reaction:" + rr.From)
+		writeRefused(w)
+		return
+	}
 	rr.Emoji = strings.TrimSpace(rr.Emoji)
 	if !emojiOK(rr.Emoji) {
 		http.Error(w, "emoji is required", http.StatusBadRequest)
@@ -138,9 +161,11 @@ func (r *Room) handleReactions(w http.ResponseWriter, req *http.Request) {
 	}
 
 	r.mu.Lock()
+	// only a message in the caller's own room: a reaction never reaches into
+	// another account, and an id that is not here answers the same either way
 	found := false
 	for _, m := range r.msgs {
-		if m.ID == rr.Message {
+		if m.ID == rr.Message && m.UserID == acct.ID {
 			found = true
 			break
 		}
