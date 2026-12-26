@@ -20,7 +20,7 @@ func (r *Room) handleWorkflowRun(w http.ResponseWriter, req *http.Request) {
 	id = strings.TrimSpace(id)
 	if tail != "run" {
 		// the workflows document belongs to the account that owns the relay
-		r.ownerOnly(r.app.handleCollection)(w, req)
+		r.withAccount(r.app.handleCollection)(w, req)
 		return
 	}
 	if req.Method != http.MethodPost {
