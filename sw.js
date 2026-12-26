@@ -1,6 +1,6 @@
 // exedra: keeps the shell so the app opens when the phone has no signal, and
 // never caches the relay, so the room and the memory are always the live ones.
-const CACHE = 'exedra-shell-v1';
+const CACHE = 'exedra-shell-v2';
 const SHELL = [
   '/manifest.webmanifest',
   '/icon-180.png',
@@ -16,11 +16,23 @@ self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
 
+// A new worker means the app changed under an open window. Drop the old caches,
+// take over, and reload any window that was showing the previous build: a client
+// that never sends the new header must not sit there looking broken.
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim())
+      .then((keys) => {
+        const stale = keys.filter((k) => k !== CACHE);
+        return Promise.all(stale.map((k) => caches.delete(k))).then(() => stale.length > 0);
+      })
+      .then((upgraded) => self.clients.claim().then(() => upgraded))
+      .then((upgraded) => {
+        if (!upgraded) return;
+        return self.clients.matchAll({ type: 'window' }).then((wins) => {
+          wins.forEach((w) => { try { w.navigate(w.url); } catch (err) {} });
+        });
+      })
   );
 });
 
