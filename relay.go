@@ -189,6 +189,13 @@ func newRoom(dir, me string) (*Room, error) {
 	if err := r.memory.adoptAccounts(r); err != nil {
 		return nil, err
 	}
+	// a record stamped to an account that is gone can be read by nobody: sweep
+	// it at boot, so an interrupted delete still ends in a clean store
+	if n, err := r.memory.sweepOrphans(r.userExists); err != nil {
+		log.Printf("exedra: sweeping memory records with no account: %v", err)
+	} else if n > 0 {
+		log.Printf("exedra: swept %d memory record(s) stamped to an account that no longer exists", n)
+	}
 	go r.dailyBackup()
 	startRefusalLog()
 	return r, nil
@@ -1791,6 +1798,13 @@ func (r *Room) handleDeleteAccount(w http.ResponseWriter, req *http.Request) {
 		log.Printf("exedra: rewriting the log after removing an account: %v", err)
 	}
 	keys := r.accts.removeByOwner(acct.ID)
+	// the records the account wrote live in the memory store, not in the
+	// database: an account that is gone takes its records with it
+	if n, err := r.memory.deleteByUser(acct.ID); err != nil {
+		log.Printf("exedra: removing the memory of a deleted account: %v", err)
+	} else {
+		removed["memory_records"] = n
+	}
 	r.endSession(w, req)
 	writeJSON(w, 200, map[string]any{"deleted": acct.Email, "rows": removed, "keys": keys})
 }

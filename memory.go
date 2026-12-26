@@ -329,6 +329,60 @@ func (m *Memory) deleteByOwner(owner string, only ...string) (int, error) {
 	return gone, m.save()
 }
 
+// deleteByUser drops every record one account owns, for when the account is
+// gone. A record whose account no longer exists is cruft: nothing can read it,
+// and it is how the next person to open the store gets confused.
+func (m *Memory) deleteByUser(userID string) (int, error) {
+	userID = strings.TrimSpace(userID)
+	if userID == "" {
+		return 0, nil
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	keep := make([]MemoryRecord, 0, len(m.records))
+	gone := 0
+	for _, r := range m.records {
+		if r.UserID == userID {
+			gone++
+			continue
+		}
+		keep = append(keep, r)
+	}
+	if gone == 0 {
+		return 0, nil
+	}
+	m.records = keep
+	return gone, m.save()
+}
+
+// sweepOrphans drops records stamped to an account that no longer exists. It
+// runs at boot, so a delete that was interrupted, or one from before deletes
+// took the records with them, still ends with a store that holds only records
+// somebody can read. Records with no account at all are left alone: those are
+// the ones that came before accounts existed.
+func (m *Memory) sweepOrphans(exists func(string) bool) (int, error) {
+	if exists == nil {
+		return 0, nil
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	keep := make([]MemoryRecord, 0, len(m.records))
+	gone := 0
+	for _, r := range m.records {
+		id := strings.TrimSpace(r.UserID)
+		if id != "" && id != legacyOwner && !exists(id) {
+			gone++
+			continue
+		}
+		keep = append(keep, r)
+	}
+	if gone == 0 {
+		return 0, nil
+	}
+	m.records = keep
+	return gone, m.save()
+}
+
 type memoryReply struct {
 	Count   int            `json:"count"`
 	Total   int            `json:"total"`
