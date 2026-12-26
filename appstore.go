@@ -14,15 +14,23 @@ import (
 // only writer, so two browsers opened on it always agree.
 type AppStore struct {
 	mu   sync.Mutex
+	dir  string
 	path string
 	doc  map[string]any
+	// one document per account: the file on disk is the first account's, every
+	// other account gets its own file beside it
+	docs    map[string]map[string]any
+	ownerID string
+	// cur is the document the current request works on, and curUser its owner
+	cur     map[string]any
+	curUser string
 	// onProjects tells the room the projects document changed, so a box ticked
 	// by hand moves a run along the same way an agent's marker does
 	onProjects func(id string)
 }
 
 func newAppStore(dir string) (*AppStore, error) {
-	a := &AppStore{path: filepath.Join(dir, "app.json"), doc: map[string]any{}}
+	a := &AppStore{path: filepath.Join(dir, "app.json"), doc: map[string]any{}, docs: map[string]map[string]any{}, dir: dir}
 	b, err := os.ReadFile(a.path)
 	if err == nil {
 		if err := json.Unmarshal(b, &a.doc); err != nil {
@@ -37,7 +45,59 @@ func newAppStore(dir string) (*AppStore, error) {
 	return a, nil
 }
 
+// docFor is the document one account reads and writes. The first account takes
+// the file that was here before accounts; anyone else starts empty.
+func (a *AppStore) use(userID string) map[string]any {
+	d := a.docFor(userID)
+	a.cur = d
+	a.curUser = userID
+	return d
+}
+
+func (a *AppStore) docFor(userID string) map[string]any {
+	if d, ok := a.docs[userID]; ok {
+		return d
+	}
+	if a.ownerID == "" {
+		a.ownerID = userID
+	}
+	d := map[string]any{"revision": float64(0)}
+	if userID == a.ownerID {
+		d = a.doc
+	} else if b, err := os.ReadFile(filepath.Join(a.dir, "app-"+userID+".json")); err == nil {
+		var loaded map[string]any
+		if json.Unmarshal(b, &loaded) == nil {
+			d = loaded
+		}
+	}
+	if _, ok := d["revision"]; !ok {
+		d["revision"] = float64(0)
+	}
+	a.docs[userID] = d
+	return d
+}
+
+func (a *AppStore) saveDoc(userID string) error {
+	d := a.docs[userID]
+	b, err := json.Marshal(d)
+	if err != nil {
+		return err
+	}
+	path := a.path
+	if userID != a.ownerID {
+		path = filepath.Join(a.dir, "app-"+userID+".json")
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
 func (a *AppStore) save() error {
+	if a.cur != nil && a.curUser != "" {
+		return a.saveDoc(a.curUser)
+	}
 	b, err := json.Marshal(a.doc)
 	if err != nil {
 		return err
@@ -50,7 +110,11 @@ func (a *AppStore) save() error {
 }
 
 func (a *AppStore) revision() int {
-	if f, ok := a.doc["revision"].(float64); ok {
+	doc := a.doc
+	if a.cur != nil {
+		doc = a.cur
+	}
+	if f, ok := doc["revision"].(float64); ok {
 		return int(f)
 	}
 	return 0
@@ -58,24 +122,33 @@ func (a *AppStore) revision() int {
 
 func (a *AppStore) bump() int {
 	n := a.revision() + 1
+	if a.cur != nil {
+		a.cur["revision"] = float64(n)
+		return n
+	}
 	a.doc["revision"] = float64(n)
 	return n
 }
 
 func (a *AppStore) collection(name string) []any {
-	if v, ok := a.doc[name].([]any); ok {
+	doc := a.doc
+	if a.cur != nil {
+		doc = a.cur
+	}
+	if v, ok := doc[name].([]any); ok {
 		return v
 	}
 	return []any{}
 }
 
 // handleApp is the whole document: read it, or replace it in one call.
-func (a *AppStore) handleApp(w http.ResponseWriter, req *http.Request) {
+func (a *AppStore) handleApp(userID string, w http.ResponseWriter, req *http.Request) {
 	switch req.Method {
 	case http.MethodGet:
 		a.mu.Lock()
 		defer a.mu.Unlock()
-		writeJSON(w, 200, a.doc)
+		a.use(userID)
+		writeJSON(w, 200, a.cur)
 	case http.MethodPut, http.MethodPost:
 		var doc map[string]any
 		if err := json.NewDecoder(req.Body).Decode(&doc); err != nil {
@@ -84,10 +157,12 @@ func (a *AppStore) handleApp(w http.ResponseWriter, req *http.Request) {
 		}
 		a.mu.Lock()
 		defer a.mu.Unlock()
+		a.use(userID)
 		if _, ok := doc["revision"]; !ok {
-			doc["revision"] = a.doc["revision"]
+			doc["revision"] = a.revision()
 		}
-		a.doc = doc
+		a.cur = doc
+		a.docs[userID] = doc
 		rev := a.bump()
 		if err := a.save(); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -104,7 +179,7 @@ func (a *AppStore) handleApp(w http.ResponseWriter, req *http.Request) {
 
 // handleCollection is one list inside the document: projects, workflows,
 // threads, agents or memories. POST adds, PATCH merges, DELETE removes.
-func (a *AppStore) handleCollection(w http.ResponseWriter, req *http.Request) {
+func (a *AppStore) handleCollection(userID string, w http.ResponseWriter, req *http.Request) {
 	rest := strings.TrimPrefix(req.URL.Path, "/api/app/")
 	name, id, _ := strings.Cut(rest, "/")
 	if name == "" {
@@ -115,6 +190,7 @@ func (a *AppStore) handleCollection(w http.ResponseWriter, req *http.Request) {
 	if id == "" && req.Method == http.MethodGet {
 		a.mu.Lock()
 		defer a.mu.Unlock()
+		a.use(userID)
 		writeJSON(w, 200, map[string]any{
 			"revision":   a.revision(),
 			"collection": name,
@@ -136,6 +212,7 @@ func (a *AppStore) handleCollection(w http.ResponseWriter, req *http.Request) {
 		}
 		a.mu.Lock()
 		defer a.mu.Unlock()
+		a.use(userID)
 		items := a.collection(name)
 		replaced := false
 		for i, it := range items {
@@ -149,7 +226,11 @@ func (a *AppStore) handleCollection(w http.ResponseWriter, req *http.Request) {
 		if !replaced {
 			items = append(items, item)
 		}
-		a.doc[name] = items
+		if a.cur != nil {
+			a.cur[name] = items
+		} else {
+			a.doc[name] = items
+		}
 		rev := a.bump()
 		if err := a.save(); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -166,6 +247,7 @@ func (a *AppStore) handleCollection(w http.ResponseWriter, req *http.Request) {
 
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.use(userID)
 	items := a.collection(name)
 	idx := -1
 	for i, it := range items {
@@ -206,7 +288,11 @@ func (a *AppStore) handleCollection(w http.ResponseWriter, req *http.Request) {
 		}
 		merged["id"] = id
 		items[idx] = merged
-		a.doc[name] = items
+		if a.cur != nil {
+			a.cur[name] = items
+		} else {
+			a.doc[name] = items
+		}
 		rev := a.bump()
 		if err := a.save(); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
