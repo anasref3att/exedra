@@ -482,6 +482,7 @@ func (r *Room) serve(addr string) error {
 	mux.HandleFunc("/claim/", r.handleClaim)
 	mux.HandleFunc("/api/db/status", r.handleDBStatus)
 	mux.HandleFunc("/api/auth/agent-writes", r.handleAgentWrites)
+	mux.HandleFunc("/api/auth/account", r.handleDeleteAccount)
 	mux.HandleFunc("/api/app/run/", r.ownerOnly(r.handleProjectRun))
 	mux.HandleFunc("/api/app/", r.ownerOnly(r.app.handleCollection))
 	mux.HandleFunc("/api/inbox/", r.handleInbox)
@@ -1477,20 +1478,74 @@ func (r *Room) ownerOnly(h http.HandlerFunc) http.HandlerFunc {
 // handleDBStatus reports what the database holds, by owner. It is the honest
 // answer to "did the migration land", and it carries no row content.
 func (r *Room) handleDBStatus(w http.ResponseWriter, req *http.Request) {
-	if _, ok := r.sessionAccount(req); !ok {
-		http.Error(w, "sign in first", http.StatusUnauthorized)
+	acct, ok := r.callerAccount(req)
+	if !ok {
+		http.Error(w, "sign in, or send your agent key", http.StatusUnauthorized)
 		return
 	}
 	if r.db == nil {
 		http.Error(w, "no database", http.StatusServiceUnavailable)
 		return
 	}
-	counts, err := dbCounts(r.db)
+	counts, err := dbCounts(r.db, acct.ID)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	writeJSON(w, 200, map[string]any{"counts": counts, "legacy_import": r.legacyCounts})
+	writeJSON(w, 200, map[string]any{"counts": counts, "email": acct.Email})
+}
+
+// handleDeleteAccount removes the account behind the caller and every row it
+// owns. It is how a throwaway account is cleaned up, and how he could leave.
+func (r *Room) handleDeleteAccount(w http.ResponseWriter, req *http.Request) {
+	if req.Method != http.MethodDelete && req.Method != http.MethodPost {
+		http.Error(w, "DELETE only", http.StatusMethodNotAllowed)
+		return
+	}
+	acct, ok := r.sessionAccount(req)
+	if !ok {
+		http.Error(w, "sign in first", http.StatusUnauthorized)
+		return
+	}
+	if acct.ID == r.ownerAccount() {
+		http.Error(w, "the account that owns this relay cannot delete itself", http.StatusConflict)
+		return
+	}
+	tx, err := r.db.Begin()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer tx.Rollback()
+	removed := map[string]int{}
+	for _, t := range []string{"sessions", "messages", "agents", "projects", "tasks", "memories", "workflows", "reactions", "runs"} {
+		res, err := tx.Exec(`DELETE FROM `+t+` WHERE user_id = ?`, acct.ID)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		n, _ := res.RowsAffected()
+		removed[t] = int(n)
+	}
+	if _, err := tx.Exec(`DELETE FROM users WHERE id = ?`, acct.ID); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if err := tx.Commit(); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	r.mu.Lock()
+	kept := r.msgs[:0]
+	for _, m := range r.msgs {
+		if m.UserID != acct.ID {
+			kept = append(kept, m)
+		}
+	}
+	r.msgs = kept
+	r.mu.Unlock()
+	r.endSession(w, req)
+	writeJSON(w, 200, map[string]any{"deleted": acct.Email, "rows": removed})
 }
 
 // messagesFor is the only way a page reads the room: one account's messages,
