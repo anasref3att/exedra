@@ -95,7 +95,7 @@ func (r *Room) handleAccount(w http.ResponseWriter, req *http.Request) {
 			return
 		}
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		fmt.Fprint(w, r.promptFor(acc, originOf(req)))
+		fmt.Fprint(w, r.promptForAgent(acc, originOf(req)))
 	case (tail == "" || tail == "/") && req.Method == http.MethodDelete:
 		writeJSON(w, 200, r.purge(name))
 	default:
