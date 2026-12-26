@@ -17,6 +17,7 @@
     sending: false,
     open: {},
     shown: PAGE,
+    total: 0,
     lastRendered: 0,
     lastDay: '',
     agents: []
@@ -303,16 +304,19 @@
     var start = Math.max(0, state.msgs.length - state.shown);
     var frag = document.createDocumentFragment();
 
-    if (start > 0) {
+    if (start > 0 || state.msgs.length < (state.total || 0)) {
       var earlier = document.createElement('button');
       earlier.type = 'button';
       earlier.className = 'earlier';
       earlier.textContent = 'earlier messages';
       earlier.addEventListener('click', function () {
-        var firstId = state.msgs.length ? Number(state.msgs[0].id) : 1;
         var prevH = feed.scrollHeight, prevT = feed.scrollTop;
         earlier.disabled = true;
-        page(Math.max(0, firstId - PAGE), PAGE).then(function (d) {
+        // one request, a bigger tail: 200 rows, then the whole room. The relay
+        // answers a tail, not a page behind, so this is how far back it goes.
+        var want = state.msgs.length < 200 ? 200 : 2000;
+        tail(want).then(function (d) {
+          state.total = d.count || state.total;
           (d.messages || []).forEach(addMsg);
           state.shown = state.msgs.length;
           render();
@@ -742,45 +746,21 @@
 
   /* ---------- live ---------- */
 
-  function page(after, limit) {
-    return fetch('/api/state?after=' + after + '&limit=' + limit).then(function (r) { return r.json(); });
-  }
-
-  function hasAfter(k) {
-    return page(k, 1).then(function (d) { return (d.messages || []).length > 0; });
-  }
-
-  // The relay only answers "messages after this id", so the last id is found by
-  // probing and then bisecting, and only the tail is fetched.
-  function lastId() {
-    return hasAfter(0).then(function (any) {
-      if (!any) return 0;
-      var lo = 0, hi = 0, k = 64;
-      function grow() {
-        return hasAfter(k).then(function (more) {
-          if (more) { lo = k; k = k * 2; return grow(); }
-          hi = k;
-        });
-      }
-      function bisect() {
-        if (hi - lo <= 1) return lo;
-        var mid = Math.floor((lo + hi) / 2);
-        return hasAfter(mid).then(function (more) {
-          if (more) lo = mid; else hi = mid;
-          return bisect();
-        });
-      }
-      return grow().then(bisect);
+  // One request, one page. /api/state?limit=N answers with the newest N
+  // messages, so there is nothing to find first: no probing for the last id,
+  // no bisecting, no second round trip before the first bubble paints.
+  function tail(n) {
+    return fetch('/api/state?limit=' + n, { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error('the relay answered ' + r.status);
+      return r.json();
     });
   }
 
   function load() {
-    return lastId().then(function (last) {
-      var from = last > PAGE ? last - PAGE : 0;
-      return page(from, PAGE);
-    }).then(function (d) {
+    return tail(PAGE).then(function (d) {
       state.me = d.me || 'you';
       state.agents = d.agents || [];
+      state.total = d.count || 0;
       (d.messages || []).forEach(addMsg);
       state.shown = state.msgs.length;
       render();
@@ -792,8 +772,9 @@
     if (!window.EventSource) return;
     var k = '';
     try { k = appKey(); } catch (e) {}
+    var since = state.msgs.length ? Number(state.msgs[state.msgs.length - 1].id) : 0;
     var es = new EventSource('/api/stream?name=' + encodeURIComponent(state.me) +
-      (k ? '&key=' + encodeURIComponent(k) : ''));
+      '&since=' + since + (k ? '&key=' + encodeURIComponent(k) : ''));
     es.onopen = function () {
       setLive(true);
     };
