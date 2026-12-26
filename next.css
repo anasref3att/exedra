@@ -85,11 +85,11 @@ svg { display: block; }
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; unicode-bidi: plaintext; text-align: start; }
 .convday { flex: none; align-self: flex-start; padding-top: 2px;
   font: 400 12px/16px var(--mono); color: var(--ink-3); font-variant-numeric: tabular-nums; }
-.badge { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 6px; background: var(--raised);
-  border: 1px solid var(--hair); color: var(--ink-2); font: 500 12px/18px var(--mono); text-align: center; flex: none; }
+.badge { padding: 0; border: 0; background: none; color: var(--ink-3);
+  font: 400 11px/16px var(--mono); flex: none; }
 
 /* ---------- the room ---------- */
-.roomhead { display: flex; align-items: center; gap: 8px; padding: 6px 16px 10px; border-bottom: 1px solid var(--hair); }
+.roomhead { display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--hair); }
 .back { width: 32px; height: 32px; display: grid; place-items: center; color: var(--ink-2); flex: none; margin-left: -8px; }
 .whois { display: flex; flex-direction: column; min-width: 0; }
 .whois .nm { font: 500 16px/22px var(--sans); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -122,9 +122,9 @@ svg { display: block; }
   font: 400 12px/16px var(--mono); color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .msg.mine .foot { justify-content: flex-end; }
 .tickmark { color: var(--ink-3); font-size: 12px; }
-.quote { display: block; width: 100%; margin: 0 0 8px; padding: 0 0 0 10px; border-left: 2px solid var(--ink-3);
-  background: none; border-radius: 0;
-  font: 400 14px/18px var(--sans); color: var(--ink-3); text-align: start; unicode-bidi: plaintext;
+.quote { display: block; width: 100%; margin: 2px 0 10px; padding: 0 0 0 10px; border-left: 1px solid var(--ink-3);
+  background: none; border-radius: 0; text-decoration: none;
+  font: 400 13px/20px var(--sans); color: var(--ink-3); text-align: start; unicode-bidi: plaintext;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .quote b { display: block; color: var(--ink-3); font: 500 11px/16px var(--mono); }
 .quote .qtext { display: block; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -134,7 +134,7 @@ svg { display: block; }
 .chipmention { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: 6px;
   border: 1px solid var(--accent); color: var(--accent); background: var(--accent-soft);
   font: 500 12px/18px var(--mono); }
-.daysep { display: flex; align-items: center; gap: 12px; padding: 24px 16px 12px;
+.daysep { display: flex; align-items: center; gap: 12px; padding: 24px 16px 8px;
   font: 400 11px/16px var(--mono); color: var(--ink-3); text-transform: uppercase; }
 .daysep::after { content: ""; flex: 1; height: 1px; background: var(--hair); }
 .newdiv { display: flex; align-items: center; gap: 12px; padding: 8px 16px;
@@ -176,16 +176,21 @@ svg { display: block; }
 .composer .send { width: 36px; height: 36px; border-radius: 18px; flex: none; display: grid; place-items: center;
   border: 1px solid var(--hair); color: var(--ink-3); background: transparent; }
 .composer .send.has { background: var(--ink); border-color: var(--ink); color: var(--canvas); }
+.composer .send[disabled] { opacity: 0.4; }
 
-/* ---------- the tabs: the active one in a filled pill ---------- */
+.earlier { display: block; margin: 8px auto 0; padding: 8px 16px; color: var(--ink-3);
+  font: 400 11px/16px var(--mono); text-align: center; }
+.earlier:hover { color: var(--ink-2); }
+
+/* ---------- the tabs ---------- */
 nav.tabs { flex: none; position: relative; z-index: 10; display: grid; grid-template-columns: repeat(5, 1fr);
   align-items: center; height: calc(var(--tabs) + var(--safe-b)); padding: 6px 16px var(--safe-b);
   border-top: 1px solid var(--hair); background: var(--canvas); }
-.tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-  height: 44px; border-radius: 22px; color: var(--ink-3); font: 500 14px/16px var(--sans); }
+.tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  height: 44px; border-radius: 8px; color: var(--ink-3); font: 500 11px/14px var(--sans); }
 .tab svg { width: 20px; height: 20px; }
-.tab.on { background: var(--accent-soft); color: var(--ink); }
-.tab.on svg { color: var(--accent); }
+.tab.on { background: none; color: var(--ink); }
+.tab.on svg { color: var(--ink); }
 
 /* ---------- profile ---------- */
 .prof { display: flex; flex-direction: column; align-items: center; padding: 24px 16px 16px; }
@@ -199,7 +204,7 @@ nav.tabs { flex: none; position: relative; z-index: 10; display: grid; grid-temp
 .profacts { display: flex; gap: 8px; margin-top: 16px; }
 
 /* ---------- rows, lists, forms ---------- */
-.row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 10px 0;
+.row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 8px 0;
   border-top: 1px solid var(--hair); text-align: start; }
 .row:first-child { border-top: 0; }
 .row-main { min-width: 0; flex: 1; }
@@ -224,7 +229,7 @@ nav.tabs { flex: none; position: relative; z-index: 10; display: grid; grid-temp
 .note.err, .err { color: var(--fail); }
 .bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; margin: 0; }
 .count { font: 400 11px/16px var(--mono); color: var(--ink-3); text-transform: uppercase; font-variant-numeric: tabular-nums; }
-.item { padding: 12px 0; border-top: 1px solid var(--hair); }
+.item { padding: 8px 0; border-top: 1px solid var(--hair); }
 .item:first-child { border-top: 0; }
 .item .who { min-width: 0; }
 .item .nm { display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
@@ -252,7 +257,9 @@ nav.tabs { flex: none; position: relative; z-index: 10; display: grid; grid-temp
 .kv { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--hair); font: 400 13px/18px var(--sans); }
 .kv .k { color: var(--ink-3); }
 .kv .v { color: var(--ink); font-family: var(--mono); font-size: 11px; unicode-bidi: plaintext; text-align: end; }
-code, .code { font: 400 12px/18px var(--mono); color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+code { font: 400 12px/18px var(--mono); color: var(--ink-2); }
+.code { font: 400 12px/20px var(--mono); color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere;
+  background: var(--surface); border: 1px solid var(--hair); border-radius: 6px; padding: 12px; }
 .fieldrow { display: flex; flex-direction: column; gap: 8px; padding: 12px 0; }
 .fieldrow label { font: 400 12px/16px var(--mono); color: var(--ink-3); text-transform: uppercase; }
 .fieldrow input, .fieldrow textarea, .fieldrow select {
@@ -300,14 +307,13 @@ code, .code { font: 400 12px/18px var(--mono); color: var(--ink-2); white-space:
     grid-column: 1; grid-row: 3; grid-template-columns: repeat(3, 1fr);
     padding: 8px 12px; height: 64px; border-right: 1px solid var(--hair);
   }
-  #room, #agents, #profile, #memory, #projects, #accounts, #roster, #workflows, #settings {
-    grid-column: 2; grid-row: 1 / span 2;
-  }
+  #room, #agents, #profile, #memory, #projects, #accounts, #roster, #workflows, #settings { grid-column: 2; }
+  #room { grid-row: 1 / span 2; }
   .composer { grid-column: 2; grid-row: 3; padding: 12px 24px 16px; }
   #room { border-left: 0; }
   .roomhead { padding: 10px 24px 10px; }
   .feed { padding: 12px 0 16px; }
-  .msg { padding: 5px 24px; }
+  .msg { padding: 4px 24px; }
   .msg .body { max-width: 620px; }
   .daysep, .sysline, .newdiv { padding-left: 24px; padding-right: 24px; }
   #room .feed { max-width: 760px; width: 100%; margin: 0 auto; }
@@ -315,12 +321,12 @@ code, .code { font: 400 12px/18px var(--mono); color: var(--ink-2); white-space:
   .list { max-width: 720px; margin: 0 auto; padding: 8px 24px 24px; }
   #agents .list, #profile .list { padding: 0 24px 24px; }
   .sect { padding: 0 24px 24px; }
-  .conv { padding: 12px 16px; border-radius: 6px; border-top: 0; }
+  .conv { padding: 8px 16px; border-radius: 6px; border-top: 0; }
   .conv:hover, .row:hover, .tab:hover { background: rgba(255, 255, 255, 0.03); }
   .conv:active { background: rgba(255, 255, 255, 0.05); }
   .tab { height: 48px; }
   .tab:hover { color: var(--ink-2); }
-  .tab.on:hover { color: var(--canvas); }
+  .tab.on:hover { color: var(--ink); }
   .icon:hover { color: var(--ink); }
   /* the add-an-agent surface is a dialog on a desk, not a phone sheet */
   .sheet-wrap { align-items: center; justify-content: center; }
@@ -365,8 +371,13 @@ code, .code { font: 400 12px/18px var(--mono); color: var(--ink-2); white-space:
 .proj .row { align-items: flex-start; }
 .proj .row .box { margin-top: 4px; }
 .proj:first-child { border-top: 0; }
-.box { width: 12px; height: 12px; border: 1px solid var(--ink-3); border-radius: 2px; flex: none; margin-top: 6px; }
-.box.done { background: var(--ink); border-color: var(--ink); }
+.box { width: 16px; height: 16px; padding: 0; border: 1px solid var(--ink-3); border-radius: 3px;
+  background: none; flex: none; margin-top: 3px; display: grid; place-items: center;
+  color: var(--ink); font: 500 11px/1 var(--mono); }
+.box.done { border-color: var(--ink-3); background: none; }
+.box.done::after { content: "\2713"; }
+button.box { cursor: pointer; }
+button.box:hover { border-color: var(--ink-2); }
 
 /* a pasted wall is four lines, with the rest on request */
 .bubtext { max-height: 7em; max-height: 4lh; overflow: hidden; }
@@ -377,8 +388,8 @@ code, .code { font: 400 12px/18px var(--mono); color: var(--ink-2); white-space:
   unicode-bidi: plaintext; cursor: pointer; }
 .bub .more:hover { color: var(--ink); }
 
-/* the brass is spent on three things only: the send, the active tab, a mention */
-.badge { background: var(--raised); color: var(--ink-2); border: 1px solid var(--hair); }
+/* the one accent is spent on a state, never on a surface: a mention, nothing else */
+.badge { background: none; color: var(--ink-3); border: 0; }
 /* a quiet scrollbar, because the default one is the loudest thing on the page */
 .screen, .feed, .sidelist, .sheet { scrollbar-width: thin; scrollbar-color: var(--hair) transparent; }
 .screen::-webkit-scrollbar, .feed::-webkit-scrollbar, .sidelist::-webkit-scrollbar, .sheet::-webkit-scrollbar { width: 10px; }
@@ -409,3 +420,36 @@ body:has(#room:not([hidden])) header.top { display: none; }
 /* the room's own scrollbar is not a design element: it is hidden, the wheel still scrolls */
 #feed { scrollbar-width: none; -ms-overflow-style: none; }
 #feed::-webkit-scrollbar { width: 0; height: 0; }
+
+/* Arabic never renders in the mono face, and it gets one line ratio per size.
+   The app sets .ar on any element whose text is mostly Arabic letters. */
+.ar { font-family: var(--sans) !important; line-height: 1.7 !important; }
+
+/* a record body is a preview, not the record: three lines and out */
+.clamp3 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3;
+  overflow: hidden; white-space: normal; overflow-wrap: anywhere; }
+/* on a phone the key controls are full-width rows, not wrapped pills */
+@media (max-width: 899px) {
+  #mlist .bar { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
+  #mlist .bar .btn { width: 100%; min-height: 44px; }
+  #mlist .bar .count { order: -1; }
+}
+
+/* ---------- agents: a table, one column per fact ---------- */
+.ahead, .arow { display: grid; grid-template-columns: 32px minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 0.8fr) minmax(0, 0.8fr);
+  align-items: center; gap: 12px; width: 100%; padding: 8px 0; border-top: 1px solid var(--hair); text-align: start; }
+.ahead { border-top: 0; font: 400 11px/16px var(--mono); color: var(--ink-3); text-transform: uppercase; }
+.arow .aname { font: 500 15px/21px var(--sans); color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.arow .astate { display: inline-flex; align-items: center; gap: 8px; font: 400 11px/16px var(--mono); color: var(--ink-3); }
+.arow .astate .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ink-3); flex: none; }
+.arow .astate .dot.on { background: var(--ink); }
+.arow .aruns, .arow .agroup { font: 400 11px/16px var(--mono); color: var(--ink-3);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.arow:hover { background: rgba(255, 255, 255, 0.02); }
+@media (max-width: 899px) {
+  .ahead { display: none; }
+  .arow { grid-template-columns: 32px minmax(0, 1fr) auto; }
+  .arow .aruns, .arow .agroup { display: none; }
+}
+/* a form on a page, not a form floating in it */
+.fieldrow { max-width: 520px; }
