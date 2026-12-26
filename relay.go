@@ -632,11 +632,19 @@ const projectsScript = `<style>
 <script>
 (function () {
   var AR = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/g;
+  var AR1 = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
   var LA = /[A-Za-z]/g;
+  var STRONG = /[A-Za-z\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
   function directionOf(text) {
     var ar = (text.match(AR) || []).length;
+    if (!ar) return 'ltr';
     var la = (text.match(LA) || []).length;
-    return ar > la ? 'rtl' : 'ltr';
+    var first = text.match(STRONG);
+    var startsArabic = !!(first && AR1.test(first[0]));
+    // A string that opens in Arabic is an Arabic string: laying it out from
+    // the left glues its words onto the Latin runs. Latin only wins the base
+    // direction when the string itself opens in Latin and Latin dominates.
+    return (startsArabic || ar > la) ? 'rtl' : 'ltr';
   }
   function mark() {
     var spans = document.querySelectorAll('span[class*="text-[12.5px]"]');
