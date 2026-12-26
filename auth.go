@@ -424,5 +424,56 @@ func (r *Room) handleClaim(w http.ResponseWriter, req *http.Request) {
 		http.NotFound(w, req)
 		return
 	}
-	http.Redirect(w, req, "/?claim="+token, http.StatusSeeOther)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	page := authPage("Create account - Exedra", "Create your account",
+		"The first account takes over this relay: the room, the agents, the project and the memory already here.",
+		"Create account", `Already have one? <a href="/signin">Sign in</a>`, token)
+	page = strings.Replace(page, "<body>", `<body data-mode="signup">`, 1)
+	w.Write([]byte(page))
+}
+
+// userForAgent finds the account that owns an agent name. Agents are rows in
+// the database under their owner, so a key that proves the agent proves the
+// account it belongs to.
+func (r *Room) userForAgent(name string) (string, bool) {
+	if r.db == nil || name == "" {
+		return "", false
+	}
+	var id string
+	err := r.db.QueryRow(`SELECT user_id FROM agents WHERE name = ? COLLATE NOCASE LIMIT 1`, name).Scan(&id)
+	if err != nil || id == "" {
+		return "", false
+	}
+	return id, true
+}
+
+func (r *Room) accountByID(id string) (account, bool) {
+	var email string
+	if err := r.db.QueryRow(`SELECT email FROM users WHERE id = ?`, id).Scan(&email); err != nil {
+		return account{}, false
+	}
+	return account{ID: id, Email: email}, true
+}
+
+// callerAccount resolves who is asking: the person through a session cookie, or
+// an agent through its own key. A request with neither, or with a key that
+// belongs to nobody, is not a caller at all.
+func (r *Room) callerAccount(req *http.Request) (account, bool) {
+	if acct, ok := r.sessionAccount(req); ok {
+		return acct, true
+	}
+	key := strings.TrimSpace(req.Header.Get("x-exedra-key"))
+	if key == "" {
+		return account{}, false
+	}
+	agent, ok := r.accts.caller(req)
+	if !ok || agent == nil {
+		return account{}, false
+	}
+	userID, ok := r.userForAgent(agent.Name)
+	if !ok {
+		return account{}, false
+	}
+	return r.accountByID(userID)
 }
