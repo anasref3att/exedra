@@ -458,6 +458,8 @@ func (r *Room) serve(addr string) error {
 	mux.HandleFunc("/api/auth/signout", r.handleSignout)
 	mux.HandleFunc("/api/auth/me", r.handleMe)
 	mux.HandleFunc("/api/auth/claim-status", r.handleClaimStatus)
+	mux.HandleFunc("/signin", r.handleSigninPage)
+	mux.HandleFunc("/signup", r.handleSignupPage)
 	mux.HandleFunc("/claim/", r.handleClaim)
 	mux.HandleFunc("/api/db/status", r.handleDBStatus)
 	mux.HandleFunc("/api/app/run/", r.handleProjectRun)
@@ -486,6 +488,14 @@ var appRoutes = map[string]bool{
 
 func (r *Room) handleApp(w http.ResponseWriter, req *http.Request) {
 	p := req.URL.Path
+	// a visitor who is not signed in lands on Sign in, never on a room that
+	// then bounces: the check happens before a single byte of the app is sent
+	if appRoutes[p] {
+		if _, ok := r.sessionAccount(req); !ok {
+			http.Redirect(w, req, "/signin", http.StatusSeeOther)
+			return
+		}
+	}
 	if strings.HasPrefix(p, "/assets/") {
 		name := "app" + p
 		b, err := appFiles.ReadFile(name)
