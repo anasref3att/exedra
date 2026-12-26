@@ -244,7 +244,7 @@ nav.tabs { flex: none; position: relative; z-index: 10; display: grid; grid-temp
 .kv { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--hair); font: 400 13px/18px var(--sans); }
 .kv .k { color: var(--ink-3); }
 .kv .v { color: var(--ink); font-family: var(--mono); font-size: 11px; unicode-bidi: plaintext; text-align: end; }
-code, .code { font: 400 12px/18px var(--mono); color: var(--ink-2); }
+code, .code { font: 400 12px/18px var(--mono); color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
 .fieldrow { display: flex; flex-direction: column; gap: 8px; padding: 12px 0; }
 .fieldrow label { font: 400 12px/16px var(--mono); color: var(--ink-3); text-transform: uppercase; }
 .fieldrow input, .fieldrow textarea, .fieldrow select {
