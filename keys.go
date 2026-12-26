@@ -125,6 +125,26 @@ func (r *Room) adoptAccountKeys() {
 			if r.userExists(acc.Owner) {
 				continue
 			}
+			// Its account id is gone, but the key may still be the one an agent
+			// is using: file it where the room says it belongs rather than
+			// throwing it away.
+			owner := r.ownerOfMessages(acc.Name)
+			if owner == "" {
+				if uid, ok := r.userForAgent(acc.Name); ok {
+					owner = uid
+				}
+			}
+			if owner != "" && r.userExists(owner) {
+				if _, taken := r.accts.getFor(owner, acc.Name); !taken {
+					if r.accts.refileKey(acc.Name, acc.Key, owner) {
+						log.Printf("exedra: key %q refiled under %s: its old account is gone", acc.Name, owner)
+					}
+					continue
+				}
+			}
+			if !isAgentKind(acc.Name) {
+				continue
+			}
 			if r.accts.dropKey(acc.Owner, acc.Name) {
 				log.Printf("exedra: dropped the key %q: its account %s is gone", acc.Name, acc.Owner)
 			}

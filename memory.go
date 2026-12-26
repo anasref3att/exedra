@@ -660,6 +660,13 @@ func (r *Room) handlePrompt(w http.ResponseWriter, req *http.Request) {
 			http.NotFound(w, req)
 			return
 		}
+		// An entry for this same agent may already exist under another id. It
+		// holds the key the agent is using, so it is the one that answers: a
+		// second key would be a key nobody asked for, and it would churn on
+		// every boot.
+		if same := r.accts.allNamed(name); len(same) > 0 {
+			r.accts.refileKey(same[0].Name, same[0].Key, userID)
+		}
 		if acc = r.accts.ensureFor(userID, name); acc == nil {
 			http.NotFound(w, req)
 			return
