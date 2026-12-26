@@ -161,6 +161,7 @@ func newRoom(dir, me string) (*Room, error) {
 		return nil, err
 	}
 	mem.accts = accts
+	mem.resolve = r.memoryCaller
 	if err := mem.adoptOwners(); err != nil {
 		return nil, err
 	}
@@ -183,6 +184,9 @@ func newRoom(dir, me string) (*Room, error) {
 	r.legacyCounts = counts
 	r.ensureClaimToken(dir)
 	r.backfillOwners()
+	if err := r.memory.adoptAccounts(r); err != nil {
+		return nil, err
+	}
 	return r, nil
 }
 
@@ -467,8 +471,9 @@ func (r *Room) serve(addr string) error {
 	mux.HandleFunc("/icon-192.png", r.handleIcon("icon-192.png", icon192, "image/png"))
 	mux.HandleFunc("/icon-512.png", r.handleIcon("icon-512.png", icon512, "image/png"))
 	mux.HandleFunc("/icon-512-maskable.png", r.handleIcon("icon-512-maskable.png", icon512Maskable, "image/png"))
-	mux.HandleFunc("/api/memory/records", r.keyed(r.memory.handleRecords))
-	mux.HandleFunc("/api/memory/records/", r.keyed(r.memory.handleRecord))
+	mux.HandleFunc("/api/memory/records", r.memory.handleRecords)
+	mux.HandleFunc("/api/memory/records/", r.memory.handleRecord)
+	mux.HandleFunc("/api/prompt/", r.handlePrompt)
 	mux.HandleFunc("/api/app", r.withAccount(r.app.handleApp))
 	mux.HandleFunc("/api/app/workflows", r.handleWorkflowRun)
 	mux.HandleFunc("/api/app/workflows/", r.handleWorkflowRun)
@@ -596,7 +601,13 @@ func (r *Room) handleApp(w http.ResponseWriter, req *http.Request) {
 			}
 		}
 		if strings.HasSuffix(name, ".js") {
-			b = patchPrompt(b)
+			// the prompt inside carries this account's agent and key, so the
+			// block is built per request and never cached for the next account
+			userID := ""
+			if acct, ok := r.sessionAccount(req); ok {
+				userID = acct.ID
+			}
+			b = patchPrompt(b, r.promptForAccount(userID, originOf(req)))
 		}
 		switch {
 		case strings.HasSuffix(name, ".js"):
@@ -606,7 +617,11 @@ func (r *Room) handleApp(w http.ResponseWriter, req *http.Request) {
 		case strings.HasSuffix(name, ".svg"):
 			w.Header().Set("Content-Type", "image/svg+xml")
 		}
-		w.Header().Set("Cache-Control", "public, max-age=3600")
+		if strings.HasSuffix(name, ".js") {
+			w.Header().Set("Cache-Control", "private, no-store")
+		} else {
+			w.Header().Set("Cache-Control", "public, max-age=3600")
+		}
 		w.Write(b)
 		return
 	}
