@@ -500,6 +500,71 @@ func (r *Room) handleIndex(w http.ResponseWriter, req *http.Request) {
 	w.Write(uiHTML)
 }
 
+// callerAccountOrOwner is callerAccount with the person's own key resolved too.
+// The key that runs the relay belongs to the admin account, which has no agent
+// row of its own, so it falls back to the account that owns the relay: the
+// person's key is never the one caller the room refuses.
+func (r *Room) callerAccountOrOwner(req *http.Request) (account, bool) {
+	if acct, ok := r.callerAccount(req); ok {
+		return acct, true
+	}
+	k := strings.TrimSpace(req.Header.Get("x-exedra-key"))
+	if k == "" {
+		return account{}, false
+	}
+	a, ok := r.accts.byKey(k)
+	if !ok || a == nil || !a.Admin {
+		return account{}, false
+	}
+	id := r.ownerAccount()
+	if id == "" {
+		return account{}, false
+	}
+	return r.accountByID(id)
+}
+
+// agentKeyName is the agent a request proves itself to be, when it comes in
+// with an agent key and no session. A signed-in page is the person, not an
+// agent, and reads the whole room of its account.
+func (r *Room) agentKeyName(req *http.Request) string {
+	if _, ok := r.sessionAccount(req); ok {
+		return ""
+	}
+	k := strings.TrimSpace(req.Header.Get("x-exedra-key"))
+	if k == "" {
+		return ""
+	}
+	a, ok := r.accts.byKey(k)
+	if !ok || a == nil {
+		return ""
+	}
+	if strings.EqualFold(a.Name, r.me) {
+		return ""
+	}
+	return a.Name
+}
+
+// forAgent keeps what one agent may read: the room, what is addressed to it,
+// and what it said itself. A private message to another agent is not its to
+// read, whoever asks.
+func forAgent(msgs []Message, name string) []Message {
+	if name == "" {
+		return msgs
+	}
+	out := make([]Message, 0, len(msgs))
+	for _, m := range msgs {
+		switch {
+		case m.To == "all" || strings.TrimSpace(m.To) == "":
+			out = append(out, m)
+		case strings.EqualFold(m.To, name):
+			out = append(out, m)
+		case strings.EqualFold(m.From, name):
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
 // appRoutes are the pages of the full interface. They are one single page app,
 // so the same file is served for every one of them.
 var appRoutes = map[string]bool{
@@ -1636,6 +1701,11 @@ func (r *Room) handleInbox(w http.ResponseWriter, req *http.Request) {
 		http.Error(w, "name is required", http.StatusBadRequest)
 		return
 	}
+	// a key reads the inbox of the agent it belongs to, and no other
+	if agent := r.agentKeyName(req); agent != "" && !strings.EqualFold(agent, name) {
+		writeJSON(w, 403, map[string]any{"error": "that key does not read " + name + "'s inbox"})
+		return
+	}
 	after, _ := strconv.ParseInt(req.URL.Query().Get("after"), 10, 64)
 	limit, _ := strconv.Atoi(req.URL.Query().Get("limit"))
 	if limit <= 0 || limit > 2000 {
@@ -1690,6 +1760,8 @@ func (r *Room) handleState(w http.ResponseWriter, req *http.Request) {
 		limit = 500
 	}
 	msgs := r.messagesFor(acct.ID, after, limit)
+	// an agent reads the room as itself, never another agent's private mail
+	msgs = forAgent(msgs, r.agentKeyName(req))
 	next := after
 	if len(msgs) > 0 {
 		next = msgs[len(msgs)-1].ID
@@ -1781,6 +1853,25 @@ func (r *Room) handleJoin(w http.ResponseWriter, req *http.Request) {
 		online = a.Online
 	}
 	r.mu.Unlock()
+	// An agent that joins gets a row under the account it belongs to, so its
+	// key resolves to that account and the roster can name it. A key made by
+	// the person who runs the relay belongs to the account that owns it.
+	if r.db != nil && !strings.EqualFold(name, r.me) {
+		uid := ""
+		if acct, ok := r.callerAccountOrOwner(req); ok {
+			uid = acct.ID
+		} else if k := strings.TrimSpace(req.Header.Get("x-exedra-key")); k != "" {
+			if _, ok := r.accts.byKey(k); ok {
+				uid = r.ownerAccount()
+			}
+		}
+		if uid != "" {
+			if _, err := r.db.Exec(`INSERT OR IGNORE INTO agents(user_id, name, last_seen) VALUES(?,?,?)`,
+				uid, name, time.Now().UTC().Format(time.RFC3339)); err != nil {
+				log.Printf("exedra: agent %s could not be placed under an account: %v", name, err)
+			}
+		}
+	}
 	if !known {
 		r.publish(Message{From: name, To: "all", Kind: "join", Text: name + " joined the line"})
 	} else if !online {
@@ -1798,6 +1889,30 @@ type sendRequest struct {
 	ReplyTo int64  `json:"reply_to"`
 	// OpKey is the sender's idempotency key: the same key twice lands once.
 	OpKey string `json:"op_key"`
+}
+
+// recipientExists says whether a message has somebody to reach: the room, the
+// person who runs it, or an agent known on this account.
+func (r *Room) recipientExists(req *http.Request, to string) bool {
+	to = strings.TrimSpace(to)
+	if to == "" || strings.EqualFold(to, "all") || strings.EqualFold(to, r.me) || strings.EqualFold(to, "human") {
+		return true
+	}
+	r.mu.Lock()
+	_, onLine := r.agents[to]
+	r.mu.Unlock()
+	if onLine {
+		return true
+	}
+	if acct, ok := r.callerAccountOrOwner(req); ok {
+		for _, a := range r.agentsFor(acct.ID) {
+			if strings.EqualFold(a.Name, to) {
+				return true
+			}
+		}
+		return false
+	}
+	return false
 }
 
 func (r *Room) handleMessages(w http.ResponseWriter, req *http.Request) {
@@ -1825,6 +1940,13 @@ func (r *Room) handleMessages(w http.ResponseWriter, req *http.Request) {
 	}
 	if sr.To == "" {
 		sr.To = "all"
+	}
+	// A message goes to the room, to the person, or to an agent that is on the
+	// line. Anything else is refused at the door: a message to a name nobody
+	// answers to is a message lost, and it never lands in the room.
+	if !r.recipientExists(req, sr.To) {
+		writeJSON(w, 400, map[string]any{"error": "no such recipient: " + sr.To})
+		return
 	}
 	if len(sr.Text) > 64*1024 {
 		http.Error(w, "that message is too long (64k)", http.StatusRequestEntityTooLarge)
@@ -2001,6 +2123,10 @@ func (r *Room) handleStream(w http.ResponseWriter, req *http.Request) {
 	if acct.ID == "" {
 		http.Error(w, "sign in, or send your agent key", http.StatusUnauthorized)
 		return
+	}
+	// an agent that holds the stream open with its key, and no name, is itself
+	if agent := r.agentKeyName(req); agent != "" && name == "" {
+		name = agent
 	}
 	since, _ := strconv.ParseInt(req.URL.Query().Get("since"), 10, 64)
 	if strings.EqualFold(name, r.me) {
