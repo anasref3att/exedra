@@ -336,6 +336,9 @@ code, .code { font: 400 12px/18px var(--mono); color: var(--ink-2); white-space:
 /* ---------- the desk sidebar ---------- */
 #side { display: none; }
 @media (min-width: 900px) {
+  /* no back chevron on a desk: the sidebar is always there to go back to */
+  .back { display: none; }
+  .roomhead .whois { margin-left: 0; }
   #side {
     display: flex; flex-direction: column; min-height: 0; height: 100dvh; overflow: hidden;
     grid-column: 1; grid-row: 1 / span 3;
