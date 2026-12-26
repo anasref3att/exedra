@@ -453,3 +453,6 @@ body:has(#room:not([hidden])) header.top { display: none; }
 }
 /* a form on a page, not a form floating in it */
 .fieldrow { max-width: 520px; }
+
+/* a row reads box, 12px, text: an Arabic task starts where the box ends */
+.row-name[dir="rtl"] { text-align: left; }
