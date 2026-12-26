@@ -1,6 +1,6 @@
 package main
 
-import "embed"
+import _ "embed"
 
 //go:embed ui.html
 var uiHTML []byte
@@ -42,9 +42,3 @@ var faviconICO []byte
 //
 //go:embed phone.css
 var phoneCSS []byte
-
-// The full interface: the built single page app, served from this binary so one
-// origin gives the room, the memory and everything else.
-//
-//go:embed app
-var appFiles embed.FS
