@@ -22,6 +22,42 @@
     agents: []
   };
 
+  // Every data call carries the key. The relay answers an anonymous caller with
+  // 401, so the header goes on here once instead of at every call site, and a
+  // 401 at any point brings the gate back rather than an empty room.
+  (function () {
+    var raw = window.fetch.bind(window);
+    window.fetch = function (input, opts) {
+      var url = typeof input === 'string' ? input : (input && input.url) || '';
+      var o = opts ? Object.assign({}, opts) : {};
+      if (url.indexOf('/api/') === 0 || url.indexOf(location.origin + '/api/') === 0) {
+        var k = '';
+        try { k = appKey(); } catch (e) {}
+        if (k) {
+          var h = new Headers(o.headers || {});
+          if (!h.has('x-exedra-key')) h.set('x-exedra-key', k);
+          o.headers = h;
+        }
+      }
+      return raw(input, o).then(function (r) {
+        if (r.status === 401) { try { gateShow('That key does not open this room.'); } catch (e) {} }
+        return r;
+      });
+    };
+  })();
+
+  function gateShow(msg) {
+    var g = $('gate');
+    if (!g) return;
+    g.hidden = false;
+    var e = $('gateerr');
+    if (e) { e.hidden = !msg; e.textContent = msg || ''; }
+  }
+  function gateHide() {
+    var g = $('gate');
+    if (g) g.hidden = true;
+  }
+
   function $(id) { return document.getElementById(id); }
   function esc(s) {
     return String(s == null ? '' : s)
@@ -764,7 +800,10 @@
 
   function listen() {
     if (!window.EventSource) return;
-    var es = new EventSource('/api/stream?name=' + encodeURIComponent(state.me));
+    var k = '';
+    try { k = appKey(); } catch (e) {}
+    var es = new EventSource('/api/stream?name=' + encodeURIComponent(state.me) +
+      (k ? '&key=' + encodeURIComponent(k) : ''));
     es.onopen = function () {
       setLive(true);
     };
@@ -1848,6 +1887,7 @@
     });
   }
 
+  function startApp() {
   load().then(function () {
     route();
     try {
@@ -1868,4 +1908,25 @@
     var again = $('again');
     if (again) again.addEventListener('click', function () { location.reload(); });
   });
+  }
+
+  (function () {
+    var gf = $('gateform');
+    if (gf) gf.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var el = $('gatekey');
+      var v = (el && el.value || '').trim();
+      if (!v) return;
+      fetch('/api/state?limit=1', { headers: { 'x-exedra-key': v } }).then(function (r) {
+        if (!r.ok) { gateShow('That key does not open this room.'); return; }
+        keySave('human', v);
+        try { localStorage.setItem('exedra-key', v); } catch (e) {}
+        try { mem.key = v; } catch (e) {}
+        gateHide();
+        startApp();
+      }).catch(function () { gateShow('The relay is not answering. Try again.'); });
+    });
+    if (!appKey()) { gateShow(''); return; }
+    startApp();
+  })();
 })();
