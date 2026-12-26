@@ -390,14 +390,17 @@ func (r *Room) serve(addr string) error {
 		w.Header().Set("Content-Type", "text/plain")
 		fmt.Fprintln(w, "ok")
 	})
-	mux.HandleFunc("/api/state", r.keyed(r.handleState))
-	mux.HandleFunc("/api/stream", r.keyed(r.handleStream))
-	mux.HandleFunc("/api/messages", r.keyed(r.handleMessages))
-	mux.HandleFunc("/api/messages/", r.keyed(r.handleMessageDelete))
-	mux.HandleFunc("/api/reactions", r.keyed(r.handleReactions))
-	mux.HandleFunc("/api/join", r.keyed(r.handleJoin))
-	mux.HandleFunc("/api/agents", r.keyed(r.handleAgents))
-	mux.HandleFunc("/api/agents/", r.keyed(r.handleAgent))
+	// The room is open, the way he built it: anyone with the address reads it,
+	// posts to it and reacts in it, with no key. Only his memory and the accounts
+	// list are private, and they prove the key themselves.
+	mux.HandleFunc("/api/state", r.handleState)
+	mux.HandleFunc("/api/stream", r.handleStream)
+	mux.HandleFunc("/api/messages", r.handleMessages)
+	mux.HandleFunc("/api/messages/", r.handleMessageDelete)
+	mux.HandleFunc("/api/reactions", r.handleReactions)
+	mux.HandleFunc("/api/join", r.handleJoin)
+	mux.HandleFunc("/api/agents", r.handleAgents)
+	mux.HandleFunc("/api/agents/", r.handleAgent)
 	mux.HandleFunc("/api/accounts", r.keyed(r.handleAccounts))
 	mux.HandleFunc("/api/accounts/", r.keyed(r.handleAccount))
 	mux.HandleFunc("/api/admin/backup", r.handleBackup)
@@ -425,11 +428,11 @@ func (r *Room) serve(addr string) error {
 	mux.HandleFunc("/icon-512-maskable.png", r.handleIcon("icon-512-maskable.png", icon512Maskable, "image/png"))
 	mux.HandleFunc("/api/memory/records", r.keyed(r.memory.handleRecords))
 	mux.HandleFunc("/api/memory/records/", r.keyed(r.memory.handleRecord))
-	mux.HandleFunc("/api/app", r.keyed(r.app.handleApp))
-	mux.HandleFunc("/api/app/workflows", r.keyed(r.handleWorkflowRun))
-	mux.HandleFunc("/api/app/workflows/", r.keyed(r.handleWorkflowRun))
-	mux.HandleFunc("/api/app/", r.keyed(r.app.handleCollection))
-	mux.HandleFunc("/api/inbox/", r.keyed(r.handleInbox))
+	mux.HandleFunc("/api/app", r.app.handleApp)
+	mux.HandleFunc("/api/app/workflows", r.handleWorkflowRun)
+	mux.HandleFunc("/api/app/workflows/", r.handleWorkflowRun)
+	mux.HandleFunc("/api/app/", r.app.handleCollection)
+	mux.HandleFunc("/api/inbox/", r.handleInbox)
 	srv := &http.Server{
 		Addr:              addr,
 		Handler:           mux,
@@ -648,10 +651,8 @@ type joinRequest struct {
 }
 
 // requireKey answers the request itself and reports whether the caller proved
-// itself with an account key. Nothing that returns or changes his room answers
-// an anonymous caller: the room is a private working channel, so every data
-// endpoint goes through here. The app shell and its assets stay open, because
-// that is what delivers the key prompt.
+// itself with an account key. It guards what is his alone: the memory records
+// and the accounts list. The room itself is open, as he built it.
 func (r *Room) requireKey(w http.ResponseWriter, req *http.Request) bool {
 	if _, ok := r.accts.caller(req); ok {
 		return true
@@ -729,18 +730,9 @@ func (r *Room) handleMessages(w http.ResponseWriter, req *http.Request) {
 	if sr.From == "" {
 		sr.From = r.me
 	}
-	// A post has to prove the account it writes under: the key must be that
-	// account's own. Without this, anyone with the URL can write as any name
-	// on the line, including the person who runs the room. There is no
-	// exception for any name, including instinct: every writer carries its key.
-	key := strings.TrimSpace(req.Header.Get("X-Exedra-Key"))
-	if !r.accts.authorized(sr.From, key) {
-		writeJSON(w, 401, map[string]any{
-			"error": "a post must carry x-exedra-key, and it must be the key of the account in from",
-			"from":  sr.From,
-		})
-		return
-	}
+	// A post needs no key. He built the room open and wrote his agents' protocol
+	// that way: the key is for memory, not for the room. Memory and the accounts
+	// list are the only things that answer to a key.
 	if sr.Text == "" {
 		http.Error(w, "text is required", http.StatusBadRequest)
 		return
