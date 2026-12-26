@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"bufio"
 	"database/sql"
 	"encoding/json"
@@ -51,6 +52,7 @@ CREATE TABLE IF NOT EXISTS agents (
 	user_id   TEXT NOT NULL,
 	name      TEXT NOT NULL,
 	last_seen TEXT NOT NULL DEFAULT '',
+	kind      TEXT NOT NULL DEFAULT '',
 	UNIQUE(user_id, name)
 );
 
@@ -140,6 +142,13 @@ func openDB(dir string) (*sql.DB, error) {
 	}
 	db.SetMaxOpenConns(1)
 	if _, err := db.Exec(schemaSQL); err != nil {
+		db.Close()
+		return nil, err
+	}
+	// a relay that was already running has an agents table without the kind
+	// column: add it once, and take the duplicate-column error as "done"
+	if _, err := db.Exec(`ALTER TABLE agents ADD COLUMN kind TEXT NOT NULL DEFAULT ''`); err != nil &&
+		!strings.Contains(strings.ToLower(err.Error()), "duplicate column") {
 		db.Close()
 		return nil, err
 	}

@@ -2059,6 +2059,10 @@ func (r *Room) agentsFor(userID string) []Agent {
 
 type joinRequest struct {
 	Name string `json:"name"`
+	// Kind is the platform the agent runs on, when the person picked one from
+	// the list. It is what makes an agent called something else still a Muse
+	// agent, and what stops the list offering a second one beside it.
+	Kind string `json:"kind"`
 }
 
 // requireKey answers the request itself and reports whether the caller proved
@@ -2099,6 +2103,10 @@ func (r *Room) handleJoin(w http.ResponseWriter, req *http.Request) {
 		http.Error(w, "name is required", http.StatusBadRequest)
 		return
 	}
+	kind := strings.ToLower(strings.TrimSpace(jr.Kind))
+	if _, known := kindByKey(kind); !known || kind == "other" {
+		kind = ""
+	}
 	r.mu.Lock()
 	_, known := r.agents[name]
 	online := false
@@ -2123,6 +2131,14 @@ func (r *Room) handleJoin(w http.ResponseWriter, req *http.Request) {
 			if _, err := r.db.Exec(`INSERT OR IGNORE INTO agents(user_id, name, last_seen) VALUES(?,?,?)`,
 				uid, name, time.Now().UTC().Format(time.RFC3339)); err != nil {
 				log.Printf("exedra: agent %s could not be placed under an account: %v", name, err)
+			}
+			// the platform it was added as, recorded once and never overwritten:
+			// a later visit must not relabel an agent that is already there
+			if kind != "" {
+				if _, err := r.db.Exec(`UPDATE agents SET kind = ? WHERE user_id = ? AND name = ? COLLATE NOCASE AND kind = ''`,
+					kind, uid, name); err != nil {
+					log.Printf("exedra: agent %s kept no kind: %v", name, err)
+				}
 			}
 			// and the key it gets is this account's own, even when another
 			// account has an agent of the same name

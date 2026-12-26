@@ -11,7 +11,7 @@
   if (window.__exedraAddAgents) return;
   window.__exedraAddAgents = true;
 
-  var state = { kinds: [], mine: [], current: null, prompt: '', card: null, built: false, busy: false };
+  var state = { kinds: [], mine: [], untagged: [], current: null, prompt: '', card: null, built: false, busy: false };
 
   function h(tag, css, text) {
     var e = document.createElement(tag);
@@ -61,20 +61,24 @@
     return k ? k.label : name;
   }
 
-  // every chip the chooser shows: the agents this account already has, then the
-  // kinds it does not. Nothing here is added to the line; a chip is a choice.
+  // every chip the chooser shows: one per platform, showing the agent that is
+  // already on the line for it, plus any agent whose name fits no platform.
+  // Nothing here is added to the line; a chip is a choice.
   function entries() {
     var out = [];
-    var seen = {};
-    state.mine.forEach(function (a) {
-      var n = a && a.name;
-      if (!n || seen[n.toLowerCase()]) return;
-      seen[n.toLowerCase()] = true;
-      out.push({ name: n, label: labelFor(n), onLine: true });
-    });
+    var covered = {};
     state.kinds.forEach(function (k) {
-      if (!k || !k.key || k.key === 'other' || seen[k.key]) return;
-      out.push({ name: k.key, label: k.label, onLine: false, blurb: k.blurb });
+      if (!k || !k.key || k.key === 'other') return;
+      var name = k.agent || k.key;
+      covered[String(name).toLowerCase()] = true;
+      out.push({ name: name, label: k.label, onLine: !!k.agent, kind: k.key,
+        reuse: !k.agent && k.own_name ? (state.untagged || [])[0] : null });
+    });
+    (state.mine || []).forEach(function (a) {
+      var n = a && a.name;
+      if (!n || covered[n.toLowerCase()]) return;
+      covered[n.toLowerCase()] = true;
+      out.push({ name: n, label: n, onLine: true });
     });
     return out;
   }
@@ -84,8 +88,13 @@
     row.textContent = '';
     entries().forEach(function (e) {
       var on = state.current && state.current.name === e.name;
-      var b = button(e.onLine ? e.label : '+ ' + e.label, on);
-      b.title = e.onLine ? (e.name + ' is on your line') : (e.blurb || '');
+      var label = e.onLine ? e.label : '+ ' + e.label;
+      var b = button(label, on);
+      if (e.onLine && e.kind && e.label.toLowerCase() !== String(e.name).toLowerCase()) {
+        b.title = e.label + ': ' + e.name + ' is on your line';
+      } else {
+        b.title = e.onLine ? (e.name + ' is on your line') : (e.blurb || '');
+      }
       b.onclick = function () { choose(e); };
       row.appendChild(b);
     });
@@ -107,22 +116,32 @@
       return;
     }
     box.style.display = 'none';
+    if (e.reuse) {
+      // this platform's agents carry their own names, and this account already
+      // has one: show that agent's prompt shaped for the platform rather than
+      // adding a second agent beside it
+      state.current = { name: e.reuse, label: e.label, onLine: true };
+      paint();
+      load(e.reuse, false, e.kind);
+      return;
+    }
     state.current = e;
     paint();
     // a chip that is already on the line only shows its prompt; a chip that is
     // not joins the line, because the click is what asked for it
-    load(e.name, !e.onLine);
+    load(e.name, !e.onLine, e.kind);
   }
 
-  function load(name, add) {
+  function load(name, add, kind) {
     state.busy = true;
     say(add ? 'Adding ' + name + '…' : 'Reading ' + name + "'s prompt…");
     var p = add
-      ? fetch('/api/join', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: name }) })
+      ? fetch('/api/join', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: name, kind: kind || '' }) })
       : Promise.resolve();
     p.then(function (res) {
       if (res && !res.ok) throw new Error('adding ' + name + ' answered ' + res.status);
-      return fetch('/api/prompt/' + encodeURIComponent(name), { cache: 'no-store' });
+      var url = '/api/prompt/' + encodeURIComponent(name) + (kind ? '?kind=' + encodeURIComponent(kind) : '');
+      return fetch(url, { cache: 'no-store' });
     }).then(function (res) {
       if (!res.ok) {
         return res.text().then(function (body) {
@@ -179,6 +198,7 @@
     return fetch('/api/kinds', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (d) {
       state.kinds = (d && d.kinds) || [];
       state.mine = (d && d.agents) || [];
+      state.untagged = (d && d.untagged) || [];
       paint();
     });
   }
