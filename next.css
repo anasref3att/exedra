@@ -453,6 +453,8 @@ body:has(#room:not([hidden])) header.top { display: none; }
 }
 /* a form on a page, not a form floating in it */
 .fieldrow { max-width: 520px; }
+/* the agents table starts where every other page starts */
+#agents .list { max-width: none; margin: 0; }
 
 /* a row reads box, 12px, text: an Arabic task starts where the box ends */
 .row-name[dir="rtl"] { text-align: left; }
