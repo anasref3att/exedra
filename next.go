@@ -24,15 +24,27 @@ func (r *Room) handleNext(w http.ResponseWriter, req *http.Request) {
 	switch {
 	case req.URL.Path == "/next.css":
 		w.Header().Set("Content-Type", "text/css; charset=utf-8")
-		w.Header().Set("Cache-Control", "public, max-age=120, must-revalidate")
+		assetCache(w, req)
 		w.Write(nextCSS)
 	case req.URL.Path == "/next.js":
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-		w.Header().Set("Cache-Control", "public, max-age=120, must-revalidate")
+		assetCache(w, req)
 		w.Write(nextJS)
 	default:
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
 		w.Write([]byte(strings.ReplaceAll(nextHTML, "__STAMP__", buildStamp)))
 	}
+}
+
+// assetCache answers for the two files a page loads: the stylesheet and the
+// script. The page asks for them with the build stamp in the query, so a
+// stamped URL names one exact build and may be kept for a year. A request
+// without a stamp names no build, so it may not be kept at all.
+func assetCache(w http.ResponseWriter, req *http.Request) {
+	if req.URL.Query().Get("v") != "" {
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		return
+	}
+	w.Header().Set("Cache-Control", "no-cache")
 }
