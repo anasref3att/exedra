@@ -205,9 +205,11 @@ func (r *Room) touch(name, ts, owner string) {
 	if ts != "" {
 		a.Last = ts
 	}
-	// a name gets its key inside the account it speaks for, and nowhere else:
-	// a line with no account behind it makes no key at all
-	if strings.TrimSpace(owner) != "" {
+	// a name gets its key inside the account it speaks for, and nowhere else.
+	// A key is made only for an agent that account actually has on its roster:
+	// replaying the log must never mint one, and no line without an account
+	// behind it makes a key at all.
+	if strings.TrimSpace(owner) != "" && r.onRosterOf(owner, name) {
 		r.accts.ensureFor(owner, name)
 	}
 }

@@ -42,22 +42,40 @@ func (r *Room) adoptAccountKeys() {
 	if id := r.ownerAccount(); id != "" {
 		r.accts.setOwnerOf(r.me, id)
 	}
+	// A key that came before keys were per account is the one an agent is
+	// already using, so it is the one that wins: it is filed under the account
+	// its name speaks for, and a copy made under another id is dropped. The
+	// account is the one the room's own messages carry, because that is the id
+	// the page and the prompt resolve to.
 	for _, acc := range r.accts.list() {
-		if acc.Admin || strings.EqualFold(acc.Name, r.me) {
+		if acc.Admin || strings.EqualFold(acc.Name, r.me) || acc.Owner != "" {
 			continue
 		}
-		if acc.Owner != "" {
+		owner := r.ownerOfMessages(acc.Name)
+		if owner == "" {
+			if uid, ok := r.userForAgent(acc.Name); ok {
+				owner = uid
+			}
+		}
+		if owner == "" {
 			continue
 		}
-		// the shape the book had before keys were per account: the roster says
-		// whose it is
-		if uid, ok := r.userForAgent(acc.Name); ok && uid != "" {
-			if r.accts.setOwnerOf(acc.Name, uid) {
-				log.Printf("exedra: key %q filed under its account %s", acc.Name, uid)
+		if r.accts.setOwnerOf(acc.Name, owner) {
+			log.Printf("exedra: key %q filed under its account %s", acc.Name, owner)
+		}
+		for _, dup := range r.accts.list() {
+			if !strings.EqualFold(dup.Name, acc.Name) || dup.Owner == "" || !strings.EqualFold(dup.Owner, owner) {
+				continue
+			}
+			if dup.Key == acc.Key {
+				continue
+			}
+			if r.accts.dropKey(dup.Owner, dup.Name) {
+				log.Printf("exedra: dropped a second key for %q under %s", dup.Name, owner)
 			}
 		}
 	}
-	// and now the dead ones
+	// and the dead ones
 	for _, acc := range r.accts.list() {
 		if acc.Admin || strings.EqualFold(acc.Name, r.me) {
 			continue
@@ -86,6 +104,22 @@ func (r *Room) adoptAccountKeys() {
 			log.Printf("exedra: dropped the key %q: no account and no roster row behind it", acc.Name)
 		}
 	}
+}
+
+// ownerOfMessages is the account the room files this name's messages under. A
+// key that was in use before names were per account belongs to that account.
+func (r *Room) ownerOfMessages(name string) string {
+	if strings.TrimSpace(name) == "" {
+		return ""
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for i := len(r.msgs) - 1; i >= 0; i-- {
+		if strings.EqualFold(r.msgs[i].From, name) && strings.TrimSpace(r.msgs[i].UserID) != "" {
+			return r.msgs[i].UserID
+		}
+	}
+	return ""
 }
 
 // purgeAccount takes one account off the relay by its id: its messages, its
