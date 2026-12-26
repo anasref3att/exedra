@@ -128,6 +128,18 @@
   // A block's direction follows whichever script it has more of, not whichever
   // letter happens to come first: "2026-12-25 — ملاحظة" is an Arabic line.
   var AR_LETTERS = /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/g;
+  // A row's box belongs at the start edge of that row's own text. The first
+  // strong letter decides the row, exactly as plaintext decides the line.
+  function rowDir(s) {
+    var t = String(s == null ? '' : s);
+    for (var i = 0; i < t.length; i++) {
+      var c = t.charCodeAt(i);
+      if (c >= 0x0621 && c <= 0x064A) return 'rtl';
+      if ((c >= 0x41 && c <= 0x5A) || (c >= 0x61 && c <= 0x7A)) return 'ltr';
+    }
+    return 'ltr';
+  }
+
   function isArabicText(t) {
     var s = String(t || '');
     var ar = (s.match(AR_LETTERS) || []).length;
@@ -1342,7 +1354,7 @@
     if (!agentList) return;
     var agents = (state.agents || []).slice();
     var rows = agents.map(function (a) { return agentRow(a); }).join('');
-    var head = '<div class="ahead"><span></span><span>Agent</span><span>State</span><span>Runs</span><span>Group</span></div>';
+    var head = '<div class="ahead"><span></span><span>Agent</span><span>State</span><span>Transport</span><span>Group</span></div>';
     agentList.innerHTML = (rows ? head + rows : '<p class="note">No agent has joined yet. Add one and hand it the block.</p>') +
       '<button class="row add" id="addagent" type="button"><span class="plus">+</span>' +
       '<span class="row-main"><span class="row-name">Add an agent</span></span></button>';
@@ -1364,6 +1376,7 @@
     if ($('pname')) $('pname').textContent = label;
     if ($('pid')) $('pid').textContent = state.me;
     if ($('pav')) $('pav').innerHTML = markOf(label);
+    drawFacts();
     if (myAgents) {
       var agents = (state.agents || []).slice();
       myAgents.innerHTML = (agents.map(function (a) { return agentRow(a); }).join('') ||
@@ -1375,6 +1388,36 @@
         });
       });
     }
+  }
+
+  // The profile says the things that are true, not the things that are pretty.
+  function drawFacts() {
+    var box = $('pfacts');
+    if (!box) return;
+    var me = state.me || 'human';
+    function paint(extra) {
+      box.innerHTML = [['Handle', '@' + me], ['Role', 'owns this room']].concat(extra).map(function (r) {
+        return '<div class="pfact"><dt>' + esc(r[0]) + '</dt><dd>' + esc(r[1]) + '</dd></div>';
+      }).join('');
+    }
+    paint([['Messages sent', '...'], ['Records kept', '...'], ['Here since', '...']]);
+    apiJSON('/api/state?limit=1000').then(function (d) {
+      var mine = (d.messages || []).filter(function (m) { return m.from === me; });
+      var since = mine.length ? new Date(mine[0].ts) : null;
+      var done = function (recs) {
+        paint([
+          ['Messages sent', String(mine.length)],
+          ['Records kept', recs == null ? 'no key on this device' : String(recs)],
+          ['Here since', since ? since.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '\u2014']
+        ]);
+      };
+      var key = keyStore(me);
+      if (!key) return done(null);
+      fetch('/api/memory/records', { headers: { 'x-exedra-key': key }, cache: 'no-store' })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d2) { done(d2 ? ((d2.items || d2.records || []).length) : null); })
+        .catch(function () { done(null); });
+    }).catch(function () {});
   }
 
   function pageHead(title, sub) {
@@ -1406,13 +1449,13 @@
           var box = t.done
             ? '<span class="box done" aria-hidden="true"></span>'
             : '<button class="box" type="button" role="checkbox" aria-checked="false" aria-label="Mark done" data-project="' + esc(pr.id) + '" data-task="' + esc(t.id || '') + '"></button>';
-          return '<div class="row">' + box +
-            '<span class="row-main"><span class="row-name' + arClass(label) + '"' + dirAttr(label) + '>' + esc(label) + '</span></span></div>';
+          return '<div class="row" dir="' + rowDir(label) + '">' + box +
+            '<span class="row-main"><span class="row-name' + arClass(label) + '">' + esc(label) + '</span></span></div>';
         }).join('');
-        return '<div class="proj"><div class="row"><span class="row-main">' +
-            '<span class="row-name' + arClass(pr.name || pr.id) + '"' + dirAttr(pr.name || pr.id) + '>' + esc(pr.name || pr.id) + '</span>' +
+        return '<div class="proj"><div class="row" dir="' + rowDir(pr.name || pr.id) + '"><span class="row-main">' +
+            '<span class="row-name' + arClass(pr.name || pr.id) + '">' + esc(pr.name || pr.id) + '</span>' +
             '<span class="row-meta">' + (pr.owner && String(pr.owner).toLowerCase() !== 'any' ? '@' + esc(pr.owner) + ' \u00b7 ' : '') + dn + '/' + ts.length + ' tasks' +
-              (pr.goal ? ' \u00b7 <span dir="auto">' + esc(String(pr.goal)) + '</span>' : '') + '</span></span></div>' +
+              (pr.goal ? ' \u00b7 ' + esc(String(pr.goal)) : '') + '</span></span></div>' +
           (taskRows || '<p class="note">No tasks on this project yet.</p>') + '</div>';
       }).join('');
       box.querySelectorAll('[data-task]').forEach(function (b) {
