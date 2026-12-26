@@ -645,18 +645,32 @@ const identityScript = `<style>
           if (!line) {
             line = document.createElement('div');
             line.setAttribute('data-runline', '1');
-            line.className = 'label';
-            line.style.marginBottom = '8px';
+            line.style.cssText = 'margin:0 0 10px;font-size:11.5px;line-height:1.5;color:var(--dim)';
             host.parentNode.insertBefore(line, host);
           }
-          var text = run.state === 'running'
-            ? 'Running: ' + run.title + ' - ' + run.owner
-            : run.state === 'waiting'
-              ? 'Waiting on you: ' + run.title + (run.reason ? ' - ' + run.reason : '')
-              : run.state === 'stopped'
-                ? 'Stopped: ' + run.title
-                : 'Finished: ' + (run.title || 'every task is ticked');
-          line.textContent = text;
+          var state = run.state === 'running' ? 'Running'
+            : run.state === 'waiting' ? 'Waiting on you'
+            : run.state === 'stopped' ? 'Stopped' : 'Finished';
+          var detail = run.state === 'running' ? run.title + ' \u2014 ' + run.owner
+            : run.state === 'waiting' ? run.title + (run.reason ? ' \u2014 ' + run.reason : '')
+            : (run.title || 'every task is ticked');
+          var head = line.querySelector('[data-runstate]');
+          if (!head) {
+            head = document.createElement('span');
+            head.setAttribute('data-runstate', '1');
+            head.className = 'label';
+            line.appendChild(head);
+          }
+          head.textContent = state;
+          var body = line.querySelector('[data-rundetail]');
+          if (!body) {
+            body = document.createElement('span');
+            body.setAttribute('data-rundetail', '1');
+            body.style.marginInlineStart = '8px';
+            line.appendChild(body);
+          }
+          body.textContent = detail;
+          body.dir = /[\u0600-\u06FF]/.test(detail.slice(0, 24)) ? 'rtl' : 'ltr';
           if (run.state === 'running' || run.state === 'waiting') {
             var b = line.querySelector('button');
             if (!b) {
