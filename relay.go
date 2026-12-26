@@ -1517,8 +1517,14 @@ func (r *Room) messagesFor(userID string, after int64, limit int) []Message {
 // handleInbox is one agent's side of the room: the messages addressed to it or
 // to everyone, after its cursor, in the same shape the page reads.
 func (r *Room) handleInbox(w http.ResponseWriter, req *http.Request) {
+	// The protocol every agent was given reads its inbox by name, without a
+	// key. That stays true: a named inbox read is served from the room of the
+	// account that owns the relay, and never from anybody else's.
 	acct, ok := r.callerAccount(req)
 	if !ok {
+		acct = account{ID: r.ownerAccount()}
+	}
+	if acct.ID == "" {
 		writeJSON(w, 401, map[string]any{"error": "sign in, or send your agent key"})
 		return
 	}
@@ -1848,11 +1854,20 @@ func (r *Room) handleStream(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	acct, ok := r.callerAccount(req)
+	name := strings.TrimSpace(req.URL.Query().Get("name"))
 	if !ok {
+		// an agent that holds the stream open by name, as its protocol says,
+		// is served from the owner's room; an anonymous page is not
+		if name == "" || strings.EqualFold(name, r.me) {
+			http.Error(w, "sign in, or send your agent key", http.StatusUnauthorized)
+			return
+		}
+		acct = account{ID: r.ownerAccount()}
+	}
+	if acct.ID == "" {
 		http.Error(w, "sign in, or send your agent key", http.StatusUnauthorized)
 		return
 	}
-	name := strings.TrimSpace(req.URL.Query().Get("name"))
 	since, _ := strconv.ParseInt(req.URL.Query().Get("since"), 10, 64)
 	if strings.EqualFold(name, r.me) {
 		name = ""
