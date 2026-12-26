@@ -383,7 +383,14 @@ func (r *Room) serve(addr string) error {
 	mux := http.NewServeMux()
 	// The app he had stays at / until he asks for the new one. /next is the
 	// workshop: it is served, it is not the front door.
-	mux.HandleFunc("/", r.handleApp)
+	// The domain root is the room. There is one app on this origin, and the
+	// address he types and the address he was given open the same thing.
+	mux.HandleFunc("/", r.handleNext)
+	// the old app's bundle is gone from the build; say so plainly instead of
+	// answering a script request with the page
+	mux.HandleFunc("/assets/", func(w http.ResponseWriter, req *http.Request) {
+		http.NotFound(w, req)
+	})
 	mux.HandleFunc("/room", r.handleIndex)
 	mux.HandleFunc("/logo.svg", r.handleLogo)
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
@@ -445,69 +452,6 @@ func (r *Room) handleIndex(w http.ResponseWriter, req *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Write(uiHTML)
-}
-
-// appRoutes are the pages of the full interface. They are one single page app,
-// so the same file is served for every one of them.
-var appRoutes = map[string]bool{
-	"/": true, "/agora": true, "/council": true, "/projects": true,
-	"/memory": true, "/roster": true, "/workflows": true, "/settings": true,
-}
-
-func (r *Room) handleApp(w http.ResponseWriter, req *http.Request) {
-	p := req.URL.Path
-	if strings.HasPrefix(p, "/assets/") {
-		name := "app" + p
-		b, err := appFiles.ReadFile(name)
-		if err != nil {
-			// the rebuilt asset name: same code, with the current prompt inside
-			if strings.HasSuffix(p, "index-DCCQYdWh-v4.js") {
-				b, err = appFiles.ReadFile("app/assets/index-DCCQYdWh-v3.js")
-			}
-			if err != nil {
-				http.NotFound(w, req)
-				return
-			}
-		}
-		if strings.HasSuffix(name, ".js") {
-			b = patchPrompt(b)
-		}
-		switch {
-		case strings.HasSuffix(name, ".js"):
-			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-		case strings.HasSuffix(name, ".css"):
-			w.Header().Set("Content-Type", "text/css; charset=utf-8")
-		case strings.HasSuffix(name, ".svg"):
-			w.Header().Set("Content-Type", "image/svg+xml")
-		}
-		w.Header().Set("Cache-Control", "public, max-age=3600")
-		w.Write(b)
-		return
-	}
-	if !appRoutes[p] {
-		http.NotFound(w, req)
-		return
-	}
-	b, err := appFiles.ReadFile("app/index.html")
-	if err != nil {
-		http.Error(w, "the app is missing", http.StatusInternalServerError)
-		return
-	}
-	// Memory is private per account, so the page is handed the boot script that
-	// keeps this browser's memory key and puts it on every relay call.
-	page := string(b)
-	// the home screen on iOS: a real png icon, its own title, and no notch over
-	// the header
-	page = strings.Replace(page, `href="/logo.svg" type="image/svg+xml"`, `href="/favicon.ico"`, 1)
-	page = strings.Replace(page, `rel="apple-touch-icon" href="/logo.svg"`, `rel="apple-touch-icon" href="/apple-touch-icon.png"`, 1)
-	// viewport-fit=cover stays: the phone layer pads the notch and the home
-	// indicator itself, so the app paints edge to edge like an app
-	page = strings.Replace(page, `<link rel="stylesheet" crossorigin href="/assets/index-BlWksHcS.css">`, `<link rel="stylesheet" crossorigin href="/assets/index-BlWksHcS.css"><link rel="stylesheet" href="/phone.css?v=`+buildStamp+`">`, 1)
-	page = strings.Replace(page, `<meta name="theme-color" content="#08090B" />`, `<meta name="theme-color" content="#08090B" /><meta name="apple-mobile-web-app-status-bar-style" content="black"><meta name="mobile-web-app-capable" content="yes">`, 1)
-	page = strings.Replace(page, `</head>`, bootScript+homeScreenScript+"</head>", 1)
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	fmt.Fprint(w, page)
 }
 
 // buildStamp is different on every start of the binary, so a stylesheet link
