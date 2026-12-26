@@ -224,8 +224,13 @@
     if (!m.reply_to) return '';
     var id = String(m.reply_to);
     var p = state.byId[id];
-    var snippet = p ? String(p.text || '').replace(/\s+/g, ' ').slice(0, 90) : 'the message this answers';
-    var who = p ? p.from : '';
+    // The message this one answered may since have been deleted. Say that in
+    // the room's own words; never print the client's own placeholder as if it
+    // were content.
+    if (!p) return '<span class="qline q quote" dir="auto">' +
+      '<span class="qtext" dir="auto">original deleted</span></span>';
+    var snippet = String(p.text || '').replace(/\s+/g, ' ').slice(0, 90);
+    var who = p.from;
     return '<a class="qline q quote" href="#m' + esc(id) + '" dir="auto" data-goto="' + esc(id) + '">' +
       '<b dir="auto">' + esc(who) + '</b><span class="qtext" dir="auto">' + esc(snippet) + '</span></a>';
   }
@@ -1097,10 +1102,7 @@
     composer.hidden = false;
     state.peer = peer || null;
     if (roomName) roomName.textContent = peer || 'The room';
-    if (roomStatus) {
-      var a = (state.agents || []).filter(function (x) { return String(x.name).toLowerCase() === String(peer || '').toLowerCase(); })[0];
-      roomStatus.textContent = peer ? (onLine(a) ? 'on the line' : (a && a.last ? 'last heard ' + ago(a.last) + ' ago' : 'not heard yet')) : (state.agents || []).filter(onLine).length + ' on the line';
-    }
+    drawRoomStatus();
     tabsOn('room');
     render();
     toBottom();
@@ -1171,16 +1173,21 @@
 
   // One fact at a time: how many lines are waiting for him, or how many agents
   // are on the line. Nothing else in the bar.
+  // The room's own header carries the room's name and nothing else: an agent is
+  // on the line only for ten minutes after it last spoke, so a count there read
+  // 0 most of the day and looked broken. Presence lives on the Agents page,
+  // where each agent's state is listed one by one.
+  function drawRoomStatus() {
+    if (!roomStatus) return;
+    var peer = state.peer;
+    if (!peer) { roomStatus.hidden = true; roomStatus.textContent = ''; return; }
+    var a = (state.agents || []).filter(function (x) { return String(x.name).toLowerCase() === String(peer).toLowerCase(); })[0];
+    roomStatus.hidden = false;
+    roomStatus.textContent = onLine(a) ? 'on the line' : (a && a.last ? 'last heard ' + ago(a.last) + ' ago' : 'not heard yet');
+  }
+
   function chrome() {
-    if (roomStatus && !room.hidden) {
-      var peer = state.peer;
-      if (peer) {
-        var a = (state.agents || []).filter(function (x) { return String(x.name).toLowerCase() === String(peer).toLowerCase(); })[0];
-        roomStatus.textContent = onLine(a) ? 'on the line' : (a && a.last ? 'last heard ' + ago(a.last) + ' ago' : 'not heard yet');
-      } else {
-        roomStatus.textContent = (state.agents || []).filter(onLine).length + ' on the line';
-      }
-    }
+    if (roomStatus && !room.hidden) drawRoomStatus();
     if (!chats.hidden) drawChats();
   }
 
