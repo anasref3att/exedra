@@ -1,0 +1,199 @@
+/* exedra on a phone.
+   The app is a built bundle with its own stylesheet; this is the phone layer
+   on top of it: a type scale that belongs on a 390pt screen, 44pt targets, and
+   the web tells turned off. Loaded only by the app page. */
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  overscroll-behavior: none;
+  background: #08090b;
+}
+body {
+  overscroll-behavior-y: none;
+  -webkit-overflow-scrolling: touch;
+  background: #08090b;
+}
+* { -webkit-tap-highlight-color: transparent; }
+* { -webkit-overflow-scrolling: touch; }
+
+/* chrome is not text: nothing to select, nothing to copy by accident */
+header, nav, .btn, button, select, label, [role="button"] {
+  -webkit-user-select: none;
+  user-select: none;
+}
+/* no double tap zoom on anything you can press */
+button, a, select, input[type="checkbox"], [role="button"], nav, header {
+  touch-action: manipulation;
+}
+img, svg, canvas, video, pre, table { max-width: 100%; }
+
+@media (max-width: 430px) {
+  /* the type scale: a phone reads at 17, not at 11 */
+  [class*="text-[10px]"] { font-size: 11.5px !important; }
+  [class*="text-[10.5px]"] { font-size: 12px !important; }
+  [class*="text-[11px]"] { font-size: 12.5px !important; }
+  [class*="text-[11.5px]"] { font-size: 13px !important; }
+  [class*="text-[12px]"] { font-size: 13.5px !important; }
+  [class*="text-[12.5px]"] { font-size: 14px !important; }
+  [class*="text-[13px]"] { font-size: 14.5px !important; }
+  [class*="text-[13.5px]"] { font-size: 15px !important; }
+  [class*="text-[14px]"] { font-size: 15.5px !important; }
+  [class*="text-[15px]"] { font-size: 16px !important; }
+  [class*="text-[16px]"] { font-size: 17px !important; }
+  [class*="text-[18px]"] { font-size: 19px !important; }
+  [class*="text-[20px]"] { font-size: 21px !important; }
+  [class*="text-[22px]"] { font-size: 23px !important; }
+  [class*="text-[24px]"] { font-size: 25px !important; }
+  [class*="text-[30px]"] { font-size: 29px !important; line-height: 1.12 !important; letter-spacing: -0.02em; }
+  [class*="leading-["] { line-height: 1.35 !important; }
+
+  /* a field you can actually type in: 16px also stops iOS zooming the page */
+  input:not([type="checkbox"]):not([type="radio"]), textarea, select { font-size: 16px !important; }
+  [contenteditable] { font-size: 16px !important; }
+
+  /* 44pt, every time it is a real target */
+  .btn { min-height: 44px; }
+  header button, header a { min-width: 44px; min-height: 44px; }
+  nav a, nav button { min-height: 44px; }
+  /* the fixed tab bar: it sits on the safe area, and the page ends above it */
+  nav[class*="fixed"] {
+    padding-bottom: env(safe-area-inset-bottom);
+    height: calc(62px + env(safe-area-inset-bottom));
+  }
+  nav[class*="fixed"] > * { min-height: 44px; }
+}
+
+/* the notch, when the page is served with viewport-fit=cover */
+@media (max-width: 430px) {
+  header[class*="sticky"] {
+    padding-top: env(safe-area-inset-top);
+    height: calc(56px + env(safe-area-inset-top));
+  }
+}
+
+/* ------------------------------------------------------------------------
+   The 390 pass. What the phone got wrong, in the order it hurt.
+   ---------------------------------------------------------------------- */
+@media (max-width: 430px) {
+  /* 5 · no page ends under the tab bar: the bar is 62pt and the page stops above it */
+  body { padding-bottom: calc(62px + env(safe-area-inset-bottom, 0px)); }
+
+  /* 16 · the five tab labels each stay on one line */
+  nav[class*="fixed"] a, nav[class*="fixed"] button { white-space: nowrap; }
+  nav[class*="fixed"] a span, nav[class*="fixed"] button span {
+    white-space: nowrap !important;
+    font-size: 10px !important;
+    letter-spacing: 0 !important;
+  }
+
+  /* 3 · every string takes its direction from its own first strong letter,
+        so Arabic reads right to left and Latin left to right in the same line */
+  p, h1, h2, h3, h4, h5, h6, li, blockquote, dd, td, th, label, .cm-content {
+    unicode-bidi: plaintext;
+  }
+  p, h1, h2, h3, h4, h5, h6, li, blockquote { text-align: start; }
+  textarea, input:not([type="checkbox"]):not([type="radio"]) { unicode-bidi: plaintext; }
+
+  /* 4 · a long unbroken name, key or URL breaks instead of running off the card */
+  p, h1, h2, h3, h4, span, div, li, td, pre, code, button { overflow-wrap: anywhere; }
+  .flex > *, .flex-col > *, [class*="items-center"] > *, [class*="items-start"] > * { min-width: 0; }
+
+  /* 1 · the add-task row stacks inside the card: nothing sits off the right edge */
+  div[class*="border-t"]:has(> input.field) {
+    display: grid !important;
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  div[class*="border-t"]:has(> input.field) > * { width: 100% !important; }
+
+  /* 2 · the project card header: the title wraps, the three actions take their own row */
+  div[class*="justify-between"][class*="items-start"] {
+    flex-direction: column !important;
+    align-items: stretch !important;
+  }
+  h3[class*="truncate"] {
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+  }
+
+  /* 6 · every per-task control is a 44pt target; the box itself stays 18pt */
+  button[class*="h-[18px]"][class*="w-[18px]"] { position: relative; }
+  button[class*="h-[18px]"][class*="w-[18px]"]::after {
+    content: "";
+    position: absolute;
+    inset: -13px;
+    border-radius: 12px;
+  }
+  button[aria-label="Inject this task"], button[aria-label="Delete task"] {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 11px;
+  }
+
+  /* 8 · the composer's recipient select fits the width instead of leaving the screen */
+  select { max-width: 100%; min-width: 0; }
+  div:has(> select) { min-width: 0; }
+
+  /* 9 · the settings tabs scroll, show that they scroll, and are 44pt */
+  [role="tablist"] {
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    mask-image: linear-gradient(to right, #000 calc(100% - 26px), transparent);
+  }
+  [role="tablist"]::-webkit-scrollbar { display: none; }
+  [role="tab"] { min-height: 44px; white-space: nowrap; }
+
+  /* 10 · the four stats sit two by two, each number over its own label */
+  [class*="gap-x-6"][class*="gap-y-3"] {
+    display: grid !important;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px 16px !important;
+    align-items: start !important;
+  }
+
+  /* 11 · a room-log preview clamps at two lines and ends in an ellipsis */
+  [class*="line-clamp"] { overflow-wrap: anywhere; }
+
+  /* 13 · a command block scrolls, and shows that it scrolls */
+  pre { overflow-x: auto !important; }
+  pre::-webkit-scrollbar { height: 6px; }
+  pre::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 3px; }
+  pre::-webkit-scrollbar-track { background: transparent; }
+
+  /* 17 · a finished task stays readable: no faint grey behind a strike */
+  [style*="line-through"] {
+    color: var(--dim) !important;
+    text-decoration-color: color-mix(in srgb, var(--dim) 55%, transparent) !important;
+  }
+
+  /* 15 · the two header controls say what they are */
+  header button[aria-label*="agent" i]::after,
+  header button[aria-label*="relay" i]::after {
+    content: attr(aria-label);
+    margin-left: 6px;
+    font-size: 11px;
+    color: var(--faint);
+  }
+
+  /* 12 · the presence panel and 20 · the more sheet: they sit above a dimmed page */
+  [role="dialog"]::before,
+  [class*="sheet"]::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    background: rgba(4, 5, 7, 0.62);
+    z-index: -1;
+  }
+  [role="dialog"], [class*="sheet"] { box-shadow: 0 -18px 60px rgba(0, 0, 0, 0.7); }
+
+  /* 19 · the avatar chips carry their own contrast */
+  [class*="rounded-full"][class*="text-[9px]"],
+  [class*="rounded-full"][class*="text-[10px]"] {
+    color: var(--ink) !important;
+    background-color: var(--raised) !important;
+    border-color: var(--line-strong) !important;
+  }
+}
