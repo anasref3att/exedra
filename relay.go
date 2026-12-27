@@ -1514,24 +1514,32 @@ func (r *Room) agentsFor(userID string) []Agent {
 	if r.db == nil || userID == "" {
 		return []Agent{}
 	}
-	rows, err := r.db.Query(`SELECT name FROM agents WHERE user_id = ?`, userID)
+	rows, err := r.db.Query(`SELECT name, last_seen FROM agents WHERE user_id = ? ORDER BY name`, userID)
 	if err != nil {
 		return []Agent{}
 	}
-	owned := map[string]bool{}
+	out := []Agent{}
 	for rows.Next() {
-		var n string
-		if rows.Scan(&n) == nil {
-			owned[strings.ToLower(n)] = true
+		var n, seen string
+		if rows.Scan(&n, &seen) != nil {
+			continue
 		}
+		out = append(out, Agent{Name: n, Last: seen})
 	}
 	rows.Close()
-	out := []Agent{}
-	for _, a := range r.agentList() {
-		if owned[strings.ToLower(a.Name)] {
-			out = append(out, a)
+	// who is on the line right now comes from the connections; the roster
+	// itself comes from the account, so an agent that has not spoken since the
+	// relay last started is still on the roster, only not online
+	r.mu.Lock()
+	for i := range out {
+		if a, ok := r.agents[out[i].Name]; ok {
+			out[i].Online = a.Online
+			if a.Last > out[i].Last {
+				out[i].Last = a.Last
+			}
 		}
 	}
+	r.mu.Unlock()
 	return out
 }
 
