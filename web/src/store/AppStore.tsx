@@ -225,7 +225,9 @@ type Actions = {
   updateConnection: (provider: string, patch: Record<string, unknown>) => void;
   testConnection: (provider: string) => void;
   syncNow: () => void;
-  pullFromRelay: () => void;
+  /** Pull the relay's document into the page. `quiet` keeps it silent: a run
+   *  panel that refreshes itself is not an event worth a toast over it. */
+  pullFromRelay: (options?: { quiet?: boolean }) => void;
   clearRoom: () => void;
   resetDemo: () => void;
   openPalette: () => void;
@@ -547,7 +549,8 @@ export function AppStore({ children }: { children: ReactNode }) {
             toast('Relay unreachable', error.message, 'coral');
           });
       },
-      pullFromRelay: () => {
+      pullFromRelay: (options) => {
+        const quiet = options?.quiet === true;
         setSync((s) => ({ ...s, status: 'loading' }));
         fetchAppDoc(latest.current.settings.relayUrl)
           .then((doc) => {
@@ -564,11 +567,11 @@ export function AppStore({ children }: { children: ReactNode }) {
             saved.current = JSON.stringify(next);
             dispatch({ type: 'hydrate', state: next });
             setSync({ status: 'synced', revision: doc.revision, lastAt: new Date().toISOString(), error: null });
-            toast('Pulled from the relay', `Revision ${doc.revision}.`, 'accent');
+            if (!quiet) toast('Pulled from the relay', `Revision ${doc.revision}.`, 'accent');
           })
           .catch((error: Error) => {
             setSync((s) => ({ ...s, status: 'offline', error: error.message }));
-            toast('Nothing pulled', error.message, 'coral');
+            if (!quiet) toast('Nothing pulled', error.message, 'coral');
           });
       },
       clearRoom: () => {
