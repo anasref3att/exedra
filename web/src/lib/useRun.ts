@@ -112,8 +112,37 @@ export function useRun(relayUrl: string, projectId: string, onChanged?: () => vo
     loaded,
     refresh: read,
     start: (manager: string, worker: string) => {
+      // A project made a moment ago can still be missing from the relay's own
+      // list. That is not a refusal: one retry a few seconds in settles it, and
+      // nothing is shown while the answer is in doubt.
       setWatchUntil(Date.now() + 90_000);
-      return act(() => startRun(relayUrl, projectId, { manager, worker }));
+      setBusy(true);
+      setError(null);
+      const attempt = () => startRun(relayUrl, projectId, { manager, worker });
+      const go = async () => {
+        try {
+          let res: { run: Run | null };
+          try {
+            res = await attempt();
+          } catch (failure) {
+            const status = (failure as { status?: number }).status;
+            const unknown = status === 404 || /no project called/i.test(String((failure as Error).message || ''));
+            if (!unknown) throw failure;
+            await new Promise((resolve) => setTimeout(resolve, 5000));
+            res = await attempt();
+          }
+          const next = normalise(pickRun(res));
+          setRun(next);
+          setError(null);
+          lastStatus.current = next?.status || null;
+          changed.current?.();
+        } catch (failure) {
+          setError((failure as Error).message);
+        } finally {
+          setBusy(false);
+        }
+      };
+      return go();
     },
     approve: () => act(() => approveRun(relayUrl, projectId)),
     stop: () => act(() => stopRun(relayUrl, projectId)),
