@@ -7,7 +7,7 @@ import { useRelayAgents } from '../lib/hooks';
 import { RunPanel } from '../components/RunPanel';
 import { Button, EmptyState, Icon, Label, PageHeader, Progress, Avatar } from '../ui/kit';
 import { ConfirmDialog, Modal } from '../ui/overlays';
-import { copyText, cx, directionOf, tintFor, uid } from '../lib/util';
+import { copyText, cx, directionOf, dueLabel, tintFor, uid } from '../lib/util';
 import type { Memory, Project, RelayAgent, Task } from '../lib/types';
 
 const OWNER_ANY = 'any';
@@ -317,7 +317,7 @@ function ProjectCard({
                 </span>
               )}
               <span className="mono">
-                due {new Date(project.due).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                due {dueLabel(project.due)}
               </span>
               <span className="mono">{project.tasks.length} tasks</span>
             </div>
