@@ -7,10 +7,25 @@ const LIVE_STATUSES = new Set(['planning', 'running']);
 /** The relay that shipped before this page spoke a flatter shape
  *  ({state, task, owner}). Reading it here keeps an old server from rendering a
  *  blank panel while the run endpoints are being replaced. */
+/** The relay answers {run: ...}; an empty body or a bare object is read the
+ *  same way, so a start that worked never looks like a start that failed. */
+function pickRun(body: unknown): Record<string, unknown> | null {
+  if (!body || typeof body !== 'object') return null;
+  const wrapped = (body as { run?: unknown }).run;
+  if (wrapped && typeof wrapped === 'object') return wrapped as Record<string, unknown>;
+  if (wrapped === null) return null;
+  const bare = body as Record<string, unknown>;
+  return typeof bare.status === 'string' || typeof bare.state === 'string' ? bare : null;
+}
+
 function normalise(run: Record<string, unknown> | null | undefined): Run | null {
   if (!run) return null;
+  // "idle" is the relay saying there is no run on this project; it is not a
+  // state the page has anything to show.
+  if (run.status === 'idle') return null;
   if (typeof run.status === 'string') return run as unknown as Run;
   const legacy = run.state;
+  if (legacy === 'idle' || legacy === undefined) return null;
   const status: Run['status'] =
     legacy === 'running' ? 'running' : legacy === 'waiting' ? 'review' : legacy === 'stopped' ? 'stopped' : legacy === 'done' ? 'done' : 'planning';
   return {
@@ -41,7 +56,7 @@ export function useRun(relayUrl: string, projectId: string, onChanged?: () => vo
   const read = useCallback(async () => {
     try {
       const res = await fetchRun(relayUrl, projectId);
-      const next = normalise(res.run as unknown as Record<string, unknown> | null);
+      const next = normalise(pickRun(res));
       setRun(next);
       setError(null);
       const status = next?.status || null;
@@ -61,18 +76,22 @@ export function useRun(relayUrl: string, projectId: string, onChanged?: () => vo
     void read();
   }, [read]);
 
+  // Poll while a run is live, and for a while after a start attempt, so a plan
+  // that lands a moment later still reaches the page.
+  const [watchUntil, setWatchUntil] = useState(0);
   useEffect(() => {
-    if (!run || !LIVE_STATUSES.has(run.status)) return;
+    const live = !!run && LIVE_STATUSES.has(run.status);
+    if (!live && Date.now() > watchUntil) return;
     const timer = setInterval(() => void read(), 2500);
     return () => clearInterval(timer);
-  }, [run, read]);
+  }, [run, read, watchUntil]);
 
   const act = useCallback(
     async (fn: () => Promise<{ run: Run | null }>) => {
       setBusy(true);
       try {
         const res = await fn();
-        const next = normalise(res.run as unknown as Record<string, unknown> | null);
+        const next = normalise(pickRun(res));
         setRun(next);
         setError(null);
         lastStatus.current = next?.status || null;
@@ -92,7 +111,10 @@ export function useRun(relayUrl: string, projectId: string, onChanged?: () => vo
     busy,
     loaded,
     refresh: read,
-    start: (manager: string, worker: string) => act(() => startRun(relayUrl, projectId, { manager, worker })),
+    start: (manager: string, worker: string) => {
+      setWatchUntil(Date.now() + 90_000);
+      return act(() => startRun(relayUrl, projectId, { manager, worker }));
+    },
     approve: () => act(() => approveRun(relayUrl, projectId)),
     stop: () => act(() => stopRun(relayUrl, projectId)),
   };
