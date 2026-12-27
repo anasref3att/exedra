@@ -254,7 +254,13 @@ func lastAgentReport(run *projectRun) string {
 			continue
 		}
 		text := strings.TrimSpace(e.Text)
-		if text == "" || strings.HasPrefix(text, "#task-") || strings.HasPrefix(text, "#sub-") {
+		// the relay's own bookkeeping is not something an agent said
+		switch {
+		case text == "", text == "task done", text == "task blocked":
+			continue
+		case strings.HasPrefix(text, "#task-"), strings.HasPrefix(text, "#sub-"),
+			strings.HasPrefix(text, "dispatch:"), strings.HasPrefix(text, "plan v"),
+			strings.HasPrefix(text, "nudge:"):
 			continue
 		}
 		line := strings.SplitN(text, "\n", 2)[0]
