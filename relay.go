@@ -1721,7 +1721,13 @@ func (r *Room) postMessage(w http.ResponseWriter, req *http.Request, project str
 	sr.Text = strings.TrimSpace(sr.Text)
 	sr.To = normalizeTo(sr.To, r.me)
 	if sr.From == "" {
-		sr.From = r.me
+		// an agent key speaks as its own agent, so a post that names nobody is
+		// the agent's own, not the person's
+		if agent := r.keyAgentName(req); agent != "" {
+			sr.From = agent
+		} else {
+			sr.From = r.me
+		}
 	}
 	// A post speaks as somebody, and that somebody has to prove it: the person
 	// signed into the account, or one of its agents with its own key.
@@ -1753,7 +1759,8 @@ func (r *Room) postMessage(w http.ResponseWriter, req *http.Request, project str
 	}
 	// a key speaks as its own agent, and as no other
 	if agent := r.keyAgentName(req); agent != "" && !strings.EqualFold(agent, sr.From) {
-		writeRefused(w)
+		countRefusal("write:" + sr.From)
+		writeJSON(w, 403, map[string]any{"error": "this key speaks only as " + agent + ": send \"from\":\"" + agent + "\", or sign in as the person to post as " + sr.From})
 		return
 	}
 	// and a name that is not on this account is not a name this caller may use
