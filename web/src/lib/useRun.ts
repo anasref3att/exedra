@@ -65,7 +65,11 @@ export function useRun(relayUrl: string, projectId: string, onChanged?: () => vo
         changed.current?.();
       }
     } catch (failure) {
-      setError((failure as Error).message);
+      // A project the relay has not caught up with yet answers 404 on the read.
+      // That is not a run that failed, so it does not get the start's red line.
+      const status = (failure as { status?: number }).status;
+      const unknown = status === 404 || /no project called/i.test(String((failure as Error).message || ''));
+      setError(unknown ? null : (failure as Error).message);
     } finally {
       setLoaded(true);
     }
