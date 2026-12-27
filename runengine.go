@@ -175,6 +175,7 @@ func (r *Room) runView(userID, project string) map[string]any {
 			"status": "idle", "currentTaskId": "", "currentAgent": "", "currentAction": "",
 			"startedAt": "", "log": []runLogEntry{}, "project": project,
 			"manager": "", "worker": "", "tasks": []runTask{},
+			"proposal": []map[string]string{}, "review": map[string]string{"summary": ""},
 			"progress": map[string]int{"done": 0, "total": 0},
 		}
 	}
@@ -182,6 +183,25 @@ func (r *Room) runView(userID, project string) map[string]any {
 	for _, t := range run.Tasks {
 		if t.Done {
 			done++
+		}
+	}
+	proposal := make([]map[string]string, 0, len(run.Tasks))
+	for _, t := range run.Tasks {
+		owner := run.Worker
+		if run.Human[t.ID] {
+			owner = "you"
+		}
+		proposal = append(proposal, map[string]string{"id": t.ID, "title": t.Title, "owner": owner})
+	}
+	summary := ""
+	if run.Status == "review" || run.Status == "done" {
+		steps := 0
+		for _, t := range run.Tasks {
+			steps += len(t.Subs)
+		}
+		summary = fmt.Sprintf("%d tasks and %d steps, all ticked", len(run.Tasks), steps)
+		if last := lastAgentReport(run); last != "" {
+			summary += ". " + last
 		}
 	}
 	out := map[string]any{
@@ -197,6 +217,8 @@ func (r *Room) runView(userID, project string) map[string]any {
 		"updatedAt":     run.UpdatedAt,
 		"planVersion":   run.PlanVersion,
 		"tasks":         run.Tasks,
+		"proposal":      proposal,
+		"review":        map[string]string{"summary": summary},
 		"progress":      map[string]int{"done": done, "total": total},
 	}
 	if run.Approved != "" {
@@ -221,6 +243,24 @@ func (r *Room) runView(userID, project string) map[string]any {
 		out["keptFromYou"] = ids
 	}
 	return out
+}
+
+// lastAgentReport is the last line an agent wrote in the run, so the review
+// summary says what was actually said instead of a shape the relay invented.
+func lastAgentReport(run *projectRun) string {
+	for i := len(run.Log) - 1; i >= 0; i-- {
+		e := run.Log[i]
+		if strings.EqualFold(e.From, "relay") || strings.EqualFold(e.From, run.User) || strings.EqualFold(e.From, "human") {
+			continue
+		}
+		text := strings.TrimSpace(e.Text)
+		if text == "" || strings.HasPrefix(text, "#task-") || strings.HasPrefix(text, "#sub-") {
+			continue
+		}
+		line := strings.SplitN(text, "\n", 2)[0]
+		return e.From + ": " + clip(line, 160)
+	}
+	return ""
 }
 
 // setAwaiting records who the run is waiting on. action is what the page shows
@@ -1203,7 +1243,16 @@ func (r *Room) handleProjectThread(userID string, w http.ResponseWriter, req *ht
 	if len(msgs) > 0 {
 		next = msgs[len(msgs)-1].ID
 	}
-	writeJSON(w, 200, map[string]any{"project": id, "messages": msgs, "next": next, "count": len(msgs)})
+	// the same shape as the room's messages, with "at" beside "ts" so a reader
+	// built on either name finds the time where it looks for it
+	out := make([]map[string]any, 0, len(msgs))
+	for _, m := range msgs {
+		out = append(out, map[string]any{
+			"id": m.ID, "at": m.TS, "ts": m.TS, "from": m.From, "to": m.To,
+			"kind": m.Kind, "text": m.Text, "project": m.Project,
+		})
+	}
+	writeJSON(w, 200, map[string]any{"project": id, "messages": out, "next": next, "count": len(out)})
 }
 
 // taskSnapshot is the project's task list as it stands in the document.
