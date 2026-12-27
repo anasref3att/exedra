@@ -268,7 +268,7 @@ export function PageHeader({
   className?: string;
 }) {
   return (
-    <div className={cx('mb-3 flex items-end justify-between gap-3', className)}>
+    <div className={cx('mb-3 flex items-end justify-between gap-3', className)} data-proj-head>
       <div>
         {kicker && <Label className="mb-1.5">{kicker}</Label>}
         <h2 className="text-[15px] font-semibold tracking-[-0.01em]">{title}</h2>
