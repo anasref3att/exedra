@@ -81,7 +81,7 @@ function RoomTab() {
           <Button onClick={actions.syncNow} icon="download">
             Push now
           </Button>
-          <Button onClick={actions.pullFromRelay} icon="refresh">
+          <Button onClick={() => actions.pullFromRelay()} icon="refresh">
             Pull from relay
           </Button>
         </div>
