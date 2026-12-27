@@ -60,12 +60,16 @@ type projectRun struct {
 	Ended     string `json:"endedAt,omitempty"`
 	// Awaiting is who the run is waiting on, and for what. It is never a guess:
 	// it is the last thing the thread asked for.
-	Awaiting    string    `json:"awaiting,omitempty"`
-	AwaitingFor string    `json:"awaitingFor,omitempty"`
-	Since       string    `json:"awaitingSince,omitempty"`
-	Nudged      bool      `json:"nudged,omitempty"`
-	PlanVersion int       `json:"planVersion,omitempty"`
-	Tasks       []runTask `json:"tasks,omitempty"`
+	Awaiting    string `json:"awaiting,omitempty"`
+	AwaitingFor string `json:"awaitingFor,omitempty"`
+	Since       string `json:"awaitingSince,omitempty"`
+	Nudged      bool   `json:"nudged,omitempty"`
+	PlanVersion int    `json:"planVersion,omitempty"`
+	// Stamp names this run and no other. Every task the relay writes for it
+	// carries the stamp, so a title match can never bind to an older run's
+	// task, and a new run never inherits one.
+	Stamp string    `json:"runStamp,omitempty"`
+	Tasks []runTask `json:"tasks,omitempty"`
 	// Human holds the task ids he changed himself. His version wins: the
 	// manager's next plan never overwrites one of these.
 	Human map[string]bool `json:"human,omitempty"`
@@ -340,11 +344,11 @@ func (r *Room) handleProjectRun(w http.ResponseWriter, req *http.Request) {
 	case req.Method == http.MethodPost && action == "":
 		r.startRun(w, req, acct.ID, project)
 	case req.Method == http.MethodPost && action == "stop":
-		r.stopRun(w, acct.ID, project)
+		r.stopRun(w, req, acct.ID, project)
 	case req.Method == http.MethodPost && action == "approve":
-		r.approveRun(w, acct.ID, project)
+		r.approveRun(w, req, acct.ID, project)
 	case req.Method == http.MethodPost && action == "accept":
-		r.acceptRun(w, acct.ID, project)
+		r.acceptRun(w, req, acct.ID, project)
 	default:
 		writeJSON(w, 404, map[string]any{"error": "no such run action: " + action})
 	}
@@ -399,6 +403,7 @@ func (r *Room) startRun(w http.ResponseWriter, req *http.Request, userID, projec
 	now := nowRFC()
 	run := &projectRun{
 		User: userID, Project: project, Manager: manager, Worker: worker,
+		Stamp:  "run-" + strconv.FormatInt(time.Now().UnixNano(), 36),
 		Status: "planning", StartedAt: now, UpdatedAt: now,
 		Action: "planning: waiting for the manager to write the plan",
 		Log:    []runLogEntry{},
@@ -408,6 +413,14 @@ func (r *Room) startRun(w http.ResponseWriter, req *http.Request, userID, projec
 	r.mu.Unlock()
 
 	proj := r.app.projectFor(userID, project)
+	if who := r.keyAgentName(req); who != "" {
+		r.mu.Lock()
+		if run := r.runsLocked()[key]; run != nil {
+			run.Log = appendRunLog(run.Log, runLogEntry{At: nowRFC(), From: who, To: "relay", Text: "started the run"})
+			r.saveRunsLocked()
+		}
+		r.mu.Unlock()
+	}
 	r.postRun(userID, project, manager, planningKickoff(proj, manager, worker))
 	r.setAwaiting(userID, project, manager, "writing the plan", "planning: waiting for "+manager+" to write the plan")
 	writeJSON(w, 200, r.runView(userID, project))
@@ -415,7 +428,11 @@ func (r *Room) startRun(w http.ResponseWriter, req *http.Request, userID, projec
 
 // approveRun is him saying the plan is right: planning becomes running, and the
 // first task goes to the manager.
-func (r *Room) approveRun(w http.ResponseWriter, userID, project string) {
+func (r *Room) approveRun(w http.ResponseWriter, req *http.Request, userID, project string) {
+	if !r.personOnly(w, req) {
+		return
+	}
+
 	key := runKey(userID, project)
 	r.mu.Lock()
 	run := r.runsLocked()[key]
@@ -462,7 +479,11 @@ func (r *Room) approveRun(w http.ResponseWriter, userID, project string) {
 }
 
 // acceptRun closes a run that is in review: he looked at the work and took it.
-func (r *Room) acceptRun(w http.ResponseWriter, userID, project string) {
+func (r *Room) acceptRun(w http.ResponseWriter, req *http.Request, userID, project string) {
+	if !r.personOnly(w, req) {
+		return
+	}
+
 	key := runKey(userID, project)
 	r.mu.Lock()
 	run := r.runsLocked()[key]
@@ -490,7 +511,11 @@ func (r *Room) acceptRun(w http.ResponseWriter, userID, project string) {
 }
 
 // stopRun stops a run wherever it is and leaves the state readable.
-func (r *Room) stopRun(w http.ResponseWriter, userID, project string) {
+func (r *Room) stopRun(w http.ResponseWriter, req *http.Request, userID, project string) {
+	if !r.personOnly(w, req) {
+		return
+	}
+
 	key := runKey(userID, project)
 	r.mu.Lock()
 	run := r.runsLocked()[key]
@@ -514,6 +539,17 @@ func (r *Room) stopRun(w http.ResponseWriter, userID, project string) {
 		r.postRun(userID, project, worker, "He stopped the run (it was "+was+"). Nothing more is dispatched.")
 	}
 	writeJSON(w, 200, r.runView(userID, project))
+}
+
+// personOnly answers the request itself when the caller is not the person
+// signed in. Approving a plan, accepting the work and stopping a run are his
+// authority: an agent key does not carry it, whoever holds the key.
+func (r *Room) personOnly(w http.ResponseWriter, req *http.Request) bool {
+	if _, ok := r.sessionAccount(req); ok {
+		return true
+	}
+	writeJSON(w, 403, map[string]any{"error": "this one is his, not an agent's: approve, accept and stop need the person signed in. An agent key cannot do it."})
+	return false
 }
 
 // firstRunTask is the next task with nothing done on it.
@@ -566,7 +602,9 @@ func planningKickoff(proj map[string]any, manager, worker string) string {
 	b.WriteString("#plan\n- First task\n  - first step\n  - second step\n- Second task\n  - first step\n#end\n\n")
 	b.WriteString("When you revise a plan, keep a task's id in front of it, like \"- [task-abc123] First task\", so the same task is edited instead of added twice.\n")
 	b.WriteString("Nothing executes until he approves. He answers in this thread; when he asks for a change, send the whole plan again the same way and it replaces the last one. If he edits a task himself, his version wins.\n")
-	b.WriteString("Reply here as " + manager + ", to human. One short line about what you are proposing, then the block.")
+	b.WriteString("\nAnswer in this project's own thread, not the room:\n")
+	b.WriteString("  POST /api/app/projects/" + projectID(proj) + "/messages with {\"from\":\"" + manager + "\",\"to\":\"human\",\"text\":\"...\"} and your x-exedra-key.\n")
+	b.WriteString("A plan posted to the room is taken too, but the thread is where this project's work is read. One short line about what you are proposing, then the block.")
 	return b.String()
 }
 
@@ -584,6 +622,7 @@ func dispatchTaskText(proj map[string]any, task *runTask, manager, worker string
 	} else {
 		b.WriteString("It has no steps under it: hand the task itself to " + worker + ", from " + manager + " to " + worker + ".\n")
 	}
+	b.WriteString("\nEverything goes in this project's own thread (POST /api/app/projects/" + projectID(proj) + "/messages), not the room.\n")
 	b.WriteString("\nWhen the task is really done, put this line on its own line in your reply to the thread:\n")
 	b.WriteString("#task-" + task.ID + " done\n")
 	b.WriteString("If something real blocks it, say what in one line and end with #task-" + task.ID + " blocked.\n")
@@ -593,9 +632,14 @@ func dispatchTaskText(proj map[string]any, task *runTask, manager, worker string
 	return b.String()
 }
 
-// checkRun is called for every message that lands in a project's thread.
+// checkRun is called for every message that lands in a project's thread, and
+// for the room: a manager that answers in the room must not stall its run.
 func (r *Room) checkRun(m Message) {
-	if m.Project == "" || strings.EqualFold(m.From, "relay") {
+	if strings.EqualFold(m.From, "relay") {
+		return
+	}
+	if m.Project == "" {
+		r.planFromRoom(m)
 		return
 	}
 	r.noteAndAdvance(m)
@@ -823,17 +867,20 @@ func (r *Room) applyPlan(userID, project string, plan []runTask, manager string)
 	// by him: from here on it is his, and no plan overwrites it
 	doc := map[string]map[string]any{}
 	for _, t := range cur {
-		id := taskID(t)
-		doc[id] = t
+		doc[taskID(t)] = t
+	}
+	// Only a task this run wrote can be his edit of it. A task carrying another
+	// run's stamp is that run's work, and it never binds into this one.
+	for _, t := range cur {
 		if src, _ := t["source"].(string); src != "manager" {
 			continue
 		}
-		p, ok := prev[id]
-		if !ok {
-			human[id] = true
+		if rid, _ := t["runId"].(string); rid != "" && rid != run.Stamp {
 			continue
 		}
-		if !sameRunTask(t, p) {
+		id := taskID(t)
+		p, ok := prev[id]
+		if !ok || !sameRunTask(t, p) {
 			human[id] = true
 		}
 	}
@@ -858,7 +905,7 @@ func (r *Room) applyPlan(userID, project string, plan []runTask, manager string)
 			}
 			his.ID = id
 			next = append(next, his)
-			out = append(out, hisDoc(his))
+			out = append(out, hisDoc(his, run.Stamp))
 			used[id] = true
 			continue
 		}
@@ -868,22 +915,23 @@ func (r *Room) applyPlan(userID, project string, plan []runTask, manager string)
 		used[id] = true
 		t := runTask{ID: id, Title: title, Subs: pt.Subs}
 		next = append(next, t)
-		out = append(out, runTaskDoc(t))
+		out = append(out, runTaskDoc(t, run.Stamp))
 	}
-	// a task he added, or edited into something of its own, stays in the run
+	// anything else he owns stays on the page and stays out of the run: a run
+	// only ever walks what was written for it
 	for _, t := range cur {
 		id := taskID(t)
-		if used[id] || !human[id] {
+		if used[id] {
 			continue
 		}
-		his := docTask(t)
-		if his.Title == "" {
+		if src, _ := t["source"].(string); src == "manager" {
 			continue
 		}
-		his.ID = id
-		next = append(next, his)
-		out = append(out, hisDoc(his))
-		used[id] = true
+		kept := map[string]any{}
+		for k, v := range t {
+			kept[k] = v
+		}
+		out = append(out, kept)
 	}
 	r.app.setProjectTasks(userID, project, out)
 
@@ -953,14 +1001,14 @@ func docTask(t map[string]any) runTask {
 }
 
 // hisDoc writes one of his own tasks back as it stands, marked as his.
-func hisDoc(t runTask) map[string]any {
-	out := runTaskDoc(t)
+func hisDoc(t runTask, runID string) map[string]any {
+	out := runTaskDoc(t, runID)
 	out["source"] = "you"
 	return out
 }
 
 // runTaskDoc is a plan task as the project's task list carries it.
-func runTaskDoc(t runTask) map[string]any {
+func runTaskDoc(t runTask, runID string) map[string]any {
 	subs := make([]any, 0, len(t.Subs))
 	for _, s := range t.Subs {
 		subs = append(subs, map[string]any{"title": s.Title, "done": s.Done})
@@ -968,6 +1016,9 @@ func runTaskDoc(t runTask) map[string]any {
 	out := map[string]any{
 		"id": t.ID, "title": t.Title, "done": t.Done,
 		"agentId": "any", "completedAt": nil, "note": "", "source": "manager",
+	}
+	if runID != "" {
+		out["runId"] = runID
 	}
 	if len(subs) > 0 {
 		out["subs"] = subs
@@ -1015,7 +1066,7 @@ func (r *Room) mirrorPlan(userID, project string, run *projectRun) {
 	written := map[string]bool{}
 	for _, t := range run.Tasks {
 		written[t.ID] = true
-		doc := runTaskDoc(t)
+		doc := runTaskDoc(t, run.Stamp)
 		if run.Human[t.ID] {
 			// his version of this task, so the plan can never claim it back
 			doc["source"] = "you"
@@ -1430,4 +1481,52 @@ func (r *Room) onProjectsChanged(projectID string) {
 		}
 		r.finishTask(userID, project, task, r.me)
 	}
+}
+
+// projectID is the project's id, which is what its own thread is addressed by.
+func projectID(proj map[string]any) string {
+	if s, ok := proj["id"].(string); ok && s != "" {
+		return s
+	}
+	return "the-project-id"
+}
+
+// planFromRoom takes a plan a manager posted to the room instead of the
+// project's thread. A manager that answers in the wrong place still gets read:
+// the run never waits on a message it already has.
+func (r *Room) planFromRoom(m Message) {
+	plan, ok := parsePlan(m.Text)
+	if !ok || len(plan) == 0 {
+		return
+	}
+	r.mu.Lock()
+	var pick *projectRun
+	for _, run := range r.runsLocked() {
+		if run.User != m.UserID || run.Status != "planning" {
+			continue
+		}
+		if !strings.EqualFold(run.Manager, m.From) {
+			continue
+		}
+		cp := *run
+		pick = &cp
+	}
+	r.mu.Unlock()
+	if pick == nil {
+		return
+	}
+	r.mu.Lock()
+	run := r.runsLocked()[runKey(pick.User, pick.Project)]
+	if run == nil || run.Status != "planning" {
+		r.mu.Unlock()
+		return
+	}
+	run.Log = appendRunLog(run.Log, runLogEntry{At: nowRFC(), From: m.From, To: "room", TaskID: run.Task, Text: clip(m.Text, 4000)})
+	run.UpdatedAt = nowRFC()
+	r.saveRunsLocked()
+	project := run.Project
+	userID := run.User
+	r.mu.Unlock()
+	r.postRun(userID, project, r.me, m.From+" answered in the room, not in this project's thread. The plan is taken from there and written here; the run did not wait.")
+	r.applyPlan(userID, project, plan, m.From)
 }
