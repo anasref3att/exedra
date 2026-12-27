@@ -92,8 +92,8 @@ func (r *Room) activeRun(userID, project string) *projectRun {
 		return nil
 	}
 	cp := *run
-	cp.Log = append([]runLogEntry(nil), run.Log...)
-	cp.Tasks = append([]runTask(nil), run.Tasks...)
+	cp.Log = append([]runLogEntry{}, run.Log...)
+	cp.Tasks = append([]runTask{}, run.Tasks...)
 	return &cp
 }
 
