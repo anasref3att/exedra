@@ -31,6 +31,9 @@ type Message struct {
 	// Reactions is who reacted to this message, by emoji. A like is a reply
 	// that costs nobody a sentence.
 	Reactions map[string][]string `json:"reactions,omitempty"`
+	// Project is the project whose own thread this message belongs to. Empty
+	// for the room. A project's work lives in its thread, never in the room.
+	Project string `json:"project,omitempty"`
 	// UserID is the account this message belongs to. It is never sent: it is
 	// the scope every read is filtered by.
 	UserID string `json:"-"`
@@ -88,8 +91,10 @@ type Room struct {
 	// reactions live beside the messages, in the order they were made
 	reacts     []reaction
 	reactsPath string
-	// one run per project: a single task in flight, dispatched to the room
-	runs map[string]*projectRun
+	// one run per project: a manager and a worker walking the tasks, with the
+	// relay recording every step in the project's own thread
+	runs    map[string]*projectRun
+	runPath string
 	// the database: users, sessions and every row the interface keeps
 	db            *sql.DB
 	legacyCounts  map[string]int
@@ -106,6 +111,7 @@ func newRoom(dir, me string) (*Room, error) {
 		ops:     map[string]int64{},
 		me:      me,
 		logPath: filepath.Join(dir, "room.jsonl"),
+		runPath: filepath.Join(dir, "runs.json"),
 	}
 	accts, err := newAccounts(dir, me)
 	if err != nil {
@@ -198,6 +204,8 @@ func newRoom(dir, me string) (*Room, error) {
 	}
 	go r.dailyBackup()
 	startRefusalLog()
+	r.loadRuns()
+	go r.runWatchdog()
 	return r, nil
 }
 
@@ -262,6 +270,10 @@ func (r *Room) publish(m Message) Message {
 func (s *subscriber) wants(m Message) bool {
 	// a stream never carries another account's messages, whoever opened it
 	if s.userID != "" && m.UserID != s.userID {
+		return false
+	}
+	// the page's room is the room: a project's thread is read on its own
+	if m.Project != "" && s.name == "" {
 		return false
 	}
 	if s.name == "" {
@@ -510,7 +522,7 @@ func (r *Room) serve(addr string) error {
 	mux.HandleFunc("/api/auth/agent-writes", r.handleAgentWrites)
 	mux.HandleFunc("/api/auth/account", r.handleDeleteAccount)
 	mux.HandleFunc("/api/app/run/", r.handleProjectRun)
-	mux.HandleFunc("/api/app/", r.withAccount(r.app.handleCollection))
+	mux.HandleFunc("/api/app/", r.withAccount(r.handleAppRoute))
 	mux.HandleFunc("/api/inbox/", r.handleInbox)
 	srv := &http.Server{
 		Addr:              addr,
@@ -587,6 +599,18 @@ func forAgent(msgs []Message, name string) []Message {
 		case strings.EqualFold(m.From, name):
 			out = append(out, m)
 		}
+	}
+	return out
+}
+
+// roomOnly drops what belongs to a project's own thread.
+func roomOnly(msgs []Message) []Message {
+	out := make([]Message, 0, len(msgs))
+	for _, m := range msgs {
+		if m.Project != "" {
+			continue
+		}
+		out = append(out, m)
 	}
 	return out
 }
@@ -980,274 +1004,6 @@ const projectsScript = `<style>
 })();
 </script>`
 
-// projectRun is one run of one project: exactly one task in flight, sent to
-// the room, waiting for its owner to say it is done. The relay never ticks a
-// box on its own: it ticks only on the task's own marker from an agent.
-type projectRun struct {
-	User         string    `json:"-"`
-	Project      string    `json:"project"`
-	Task         string    `json:"task"`
-	Title        string    `json:"title"`
-	Owner        string    `json:"owner"`
-	State        string    `json:"state"` // running, waiting, stopped, done
-	Reason       string    `json:"reason,omitempty"`
-	StartedAt    string    `json:"started_at"`
-	DispatchedAt time.Time `json:"-"`
-}
-
-func (r *Room) runsLocked() map[string]*projectRun {
-	if r.runs == nil {
-		r.runs = map[string]*projectRun{}
-	}
-	return r.runs
-}
-
-// runState is what the page shows: a run that has heard nothing for a while
-// reads as waiting, never as running.
-func (r *Room) runState(project string) *projectRun {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	run := r.runsLocked()[project]
-	if run == nil {
-		return nil
-	}
-	out := *run
-	if out.State == "running" && time.Since(out.DispatchedAt) > 15*time.Minute {
-		out.State = "waiting"
-		out.Reason = "no reply from " + out.Owner + " yet"
-	}
-	return &out
-}
-
-func (r *Room) handleProjectRun(w http.ResponseWriter, req *http.Request) {
-	acct, ok := r.callerAccountOrOwner(req)
-	if !ok {
-		writeJSON(w, 401, map[string]any{"error": "sign in, or send your agent key"})
-		return
-	}
-	rest := strings.TrimPrefix(req.URL.Path, "/api/app/run/")
-	project, action, _ := strings.Cut(rest, "/")
-	project = strings.TrimSpace(project)
-	if project == "" {
-		http.Error(w, "project is required", http.StatusBadRequest)
-		return
-	}
-	key := acct.ID + "|" + project
-	switch {
-	case req.Method == http.MethodGet && action == "":
-		writeJSON(w, 200, map[string]any{"run": r.runState(key)})
-	case req.Method == http.MethodPost && action == "":
-		r.startRun(w, acct.ID, key, project)
-	case req.Method == http.MethodPost && action == "stop":
-		r.stopRun(w, key, project)
-	default:
-		http.NotFound(w, req)
-	}
-}
-
-func (r *Room) startRun(w http.ResponseWriter, userID, key, project string) {
-	r.mu.Lock()
-	cur := r.runsLocked()[key]
-	if cur != nil && (cur.State == "running" || cur.State == "waiting") {
-		r.mu.Unlock()
-		http.Error(w, "a run is already active on this project", http.StatusConflict)
-		return
-	}
-	r.mu.Unlock()
-
-	proj := r.app.projectFor(userID, project)
-	if proj == nil {
-		http.Error(w, "no such project", http.StatusNotFound)
-		return
-	}
-	var online []string
-	for _, a := range r.agentList() {
-		if a.Online && !strings.EqualFold(a.Name, r.me) {
-			online = append(online, a.Name)
-		}
-	}
-	if len(online) == 0 {
-		http.Error(w, "no agent is on the line right now, so there is nobody to run it", http.StatusConflict)
-		return
-	}
-	task := firstOpenTask(proj)
-	if task == nil {
-		http.Error(w, "every task in this project is done", http.StatusConflict)
-		return
-	}
-	owner := taskOwner(proj, task)
-	if owner == "" || strings.EqualFold(owner, "any") {
-		owner = lastWorker(proj)
-	}
-	if owner == "" {
-		owner = "all"
-	}
-	run := &projectRun{
-		User:         userID,
-		Project:      project,
-		Task:         taskID(task),
-		Title:        taskTitle(task),
-		Owner:        owner,
-		State:        "running",
-		StartedAt:    time.Now().UTC().Format(time.RFC3339),
-		DispatchedAt: time.Now(),
-	}
-	r.mu.Lock()
-	r.runsLocked()[key] = run
-	r.mu.Unlock()
-	r.sendOnce("", Message{From: "relay", To: owner, Kind: "message", Text: dispatchText(proj, run)})
-	writeJSON(w, 200, map[string]any{"run": run})
-}
-
-func (r *Room) stopRun(w http.ResponseWriter, key, project string) {
-	r.mu.Lock()
-	run := r.runsLocked()[key]
-	if run == nil || (run.State != "running" && run.State != "waiting") {
-		r.mu.Unlock()
-		http.Error(w, "no run is active on this project", http.StatusConflict)
-		return
-	}
-	run.State = "stopped"
-	run.Reason = "stopped by hand"
-	title := run.Title
-	r.mu.Unlock()
-	r.sendOnce("", Message{From: "relay", To: r.me, Kind: "message",
-		Text: "Run stopped on \"" + project + "\". \"" + title + "\" stays open."})
-	writeJSON(w, 200, map[string]any{"run": run})
-}
-
-// checkRunMarkers is the only thing that ticks a box on a run: the exact
-// marker for the task in flight, written by an agent, never by the person.
-func (r *Room) checkRunMarkers(m Message) {
-	if strings.EqualFold(m.From, r.me) || strings.EqualFold(m.From, "relay") || m.From == "" {
-		return
-	}
-	r.mu.Lock()
-	var run *projectRun
-	for _, x := range r.runsLocked() {
-		if x.State == "running" && x.Task != "" {
-			run = x
-		}
-	}
-	r.mu.Unlock()
-	if run == nil {
-		return
-	}
-	if run.Owner != "" && !strings.EqualFold(run.Owner, "all") && !strings.EqualFold(m.From, run.Owner) {
-		return
-	}
-	done := "#task-" + run.Task + " done"
-	blocked := "#task-" + run.Task + " blocked"
-	if hasMarker(m.Text, done) {
-		if !r.app.tickTask(run.User, run.Project, run.Task, m.From) {
-			return
-		}
-		proj := r.app.project(run.Project)
-		if proj == nil {
-			return
-		}
-		r.dispatchNext(run, proj)
-		return
-	}
-	if hasMarker(m.Text, blocked) {
-		reason := reasonAfter(m.Text, blocked)
-		r.mu.Lock()
-		run.State = "waiting"
-		run.Reason = reason
-		title := run.Title
-		project := run.Project
-		r.mu.Unlock()
-		r.sendOnce("", Message{From: "relay", To: r.me, Kind: "message",
-			Text: "Waiting on you. \"" + title + "\" in " + project + " is still open: " + reason})
-	}
-}
-
-// dispatchNext sends the next open task, or closes the run when nothing is
-// left. One task in flight, always.
-func (r *Room) dispatchNext(run *projectRun, proj map[string]any) {
-	next := firstOpenTask(proj)
-	if run == nil {
-		return
-	}
-	if next == nil {
-		r.mu.Lock()
-		run.State = "done"
-		run.Task = ""
-		r.mu.Unlock()
-		r.sendOnce("", Message{From: "relay", To: r.me, Kind: "message",
-			Text: "The run on \"" + projectName(proj) + "\" is finished: every task is ticked."})
-		return
-	}
-	owner := taskOwner(proj, next)
-	if owner == "" || strings.EqualFold(owner, "any") {
-		owner = lastWorker(proj)
-	}
-	if owner == "" {
-		owner = "all"
-	}
-	r.mu.Lock()
-	run.Task = taskID(next)
-	run.Title = taskTitle(next)
-	run.Owner = owner
-	run.State = "running"
-	run.DispatchedAt = time.Now()
-	snapshot := *run
-	r.mu.Unlock()
-	r.sendOnce("", Message{From: "relay", To: owner, Kind: "message", Text: dispatchText(proj, &snapshot)})
-}
-
-// onProjectsChanged watches the document the page writes: when the box on the
-// task in flight is ticked by hand, that task is done and the run moves on.
-// A marker typed by a person still does nothing; this is the box, not text.
-func (r *Room) onProjectsChanged(projectID string) {
-	if projectID == "" {
-		// the whole document was written: look at every run that is in flight
-		r.mu.Lock()
-		ids := make([]string, 0, len(r.runsLocked()))
-		for id := range r.runsLocked() {
-			ids = append(ids, id)
-		}
-		r.mu.Unlock()
-		for _, id := range ids {
-			r.onProjectsChanged(id)
-		}
-		return
-	}
-	r.mu.Lock()
-	var run *projectRun
-	for _, x := range r.runsLocked() {
-		if x.Project == projectID && (x.State == "running" || x.State == "waiting") {
-			run = x
-		}
-	}
-	if run == nil || run.State != "running" || run.Task == "" {
-		r.mu.Unlock()
-		return
-	}
-	inFlight := run.Task
-	title := run.Title
-	userID := run.User
-	r.mu.Unlock()
-
-	proj := r.app.projectFor(userID, projectID)
-	if proj == nil {
-		return
-	}
-	for _, t := range projectTasks(proj) {
-		if taskID(t) != inFlight {
-			continue
-		}
-		done, _ := t["done"].(bool)
-		if !done {
-			return
-		}
-		r.sendOnce("", Message{From: "relay", To: r.me, Kind: "message", UserID: userID,
-			Text: "Ticked by hand: \"" + title + "\". The run moves on to the next task."})
-		r.dispatchNext(run, proj)
-		return
-	}
-}
-
 // hasMarker is exact: the marker stands on its own line, so a stray "done"
 // somewhere else in a conversation can never tick a box.
 func hasMarker(text, marker string) bool {
@@ -1272,23 +1028,6 @@ func reasonAfter(text, marker string) string {
 		}
 	}
 	return "blocked"
-}
-
-func dispatchText(proj map[string]any, run *projectRun) string {
-	var b strings.Builder
-	b.WriteString(run.Owner + " - a run is on, and this one is yours.\n\n")
-	b.WriteString("Project: " + projectName(proj) + "\n")
-	b.WriteString("Task: " + run.Title + "\n")
-	if goal := projectGoal(proj); goal != "" {
-		b.WriteString("Goal: " + goal + "\n")
-	}
-	b.WriteString("\nDo it now, here in this room, and answer with one line on what you changed.\n")
-	b.WriteString("He can tick the box himself at any time; the marker is yours to send.\n")
-	b.WriteString("Then put this exact line at the end of your reply:\n\n")
-	b.WriteString("#task-" + run.Task + " done\n\n")
-	b.WriteString("If something real stops you, say in one line what stopped you and end with:\n\n")
-	b.WriteString("#task-" + run.Task + " blocked")
-	return b.String()
 }
 
 func projectName(proj map[string]any) string {
@@ -1334,26 +1073,6 @@ func taskID(t map[string]any) string {
 func taskTitle(t map[string]any) string {
 	s, _ := t["title"].(string)
 	return s
-}
-
-func taskOwner(proj map[string]any, t map[string]any) string {
-	if s, ok := t["agentId"].(string); ok && s != "" {
-		return s
-	}
-	if s, ok := proj["owner"].(string); ok {
-		return s
-	}
-	return ""
-}
-
-func lastWorker(proj map[string]any) string {
-	last := ""
-	for _, t := range projectTasks(proj) {
-		if by, ok := t["doneBy"].(string); ok && by != "" && !strings.EqualFold(by, "any") {
-			last = by
-		}
-	}
-	return last
 }
 
 // projectFor reads one project out of one account's document.
@@ -1672,7 +1391,7 @@ func (r *Room) messageCountFor(userID string) int {
 	defer r.mu.Unlock()
 	n := 0
 	for _, m := range r.msgs {
-		if m.UserID == userID {
+		if m.UserID == userID && m.Project == "" {
 			n++
 		}
 	}
@@ -2027,6 +1746,8 @@ func (r *Room) handleState(w http.ResponseWriter, req *http.Request) {
 		limit = 500
 	}
 	msgs := r.messagesFor(acct.ID, after, limit)
+	// the room is the room: a project's own thread is not part of it
+	msgs = roomOnly(msgs)
 	// an agent reads the room as itself, never another agent's private mail
 	msgs = forAgent(msgs, r.agentKeyName(req))
 	next := after
@@ -2230,6 +1951,12 @@ func (r *Room) accountForAgent(name string) string {
 }
 
 func (r *Room) handleMessages(w http.ResponseWriter, req *http.Request) {
+	r.postMessage(w, req, "")
+}
+
+// postMessage is the one door a message comes in by, for the room and for a
+// project's thread. project is empty for the room.
+func (r *Room) postMessage(w http.ResponseWriter, req *http.Request, project string) {
 	if req.Method != http.MethodPost {
 		http.Error(w, "POST only", http.StatusMethodNotAllowed)
 		return
@@ -2305,8 +2032,12 @@ func (r *Room) handleMessages(w http.ResponseWriter, req *http.Request) {
 		http.Error(w, "an answer needs reply_to", http.StatusBadRequest)
 		return
 	}
-	m := r.sendOnce(strings.TrimSpace(sr.OpKey), Message{From: sr.From, To: sr.To, Kind: sr.Kind, Text: sr.Text, ReplyTo: sr.ReplyTo, UserID: acct.ID})
-	go r.checkRunMarkers(m)
+	if project != "" && r.app.projectFor(acct.ID, project) == nil {
+		writeJSON(w, 404, map[string]any{"error": "no project called " + project + " in this account"})
+		return
+	}
+	m := r.sendOnce(strings.TrimSpace(sr.OpKey), Message{From: sr.From, To: sr.To, Kind: sr.Kind, Text: sr.Text, ReplyTo: sr.ReplyTo, UserID: acct.ID, Project: project})
+	go r.checkRun(m)
 	go r.pingAgent(m)
 	writeJSON(w, 200, m)
 }
