@@ -117,7 +117,7 @@ function TaskRow({
       className={cx('border-t px-3 py-2.5 transition-colors sm:px-4', working && 'bg-[color-mix(in_srgb,var(--accent)_5%,transparent)]')}
       style={{ borderColor: 'var(--line)' }}
     >
-      <div className="flex items-start gap-[10px]">
+      <div className="flex items-start gap-[10px]" dir={direction} data-task-row>
         <TaskCheck
           done={task.done}
           working={working}
@@ -163,8 +163,7 @@ function TaskRow({
                   ? actions.untickTask(project.id, task.id)
                   : actions.tickTask(project.id, task.id, (agent && 'id' in agent && agent.id) || 'any')
               }
-              className="block w-full text-left"
-              dir={direction}
+              className="block w-full"
               style={{ textAlign: 'start' }}
             >
               <span
@@ -181,7 +180,7 @@ function TaskRow({
             </button>
           )}
           {task.done && task.completedAt && (
-            <div className="mt-1 flex items-start gap-1.5 text-[10.5px] leading-snug text-[var(--faint)]" dir={direction}>
+            <div className="mt-1 flex items-start gap-1.5 text-[10.5px] leading-snug text-[var(--faint)]">
               <Icon name="check" size={10} className="mt-[2px] shrink-0" style={{ color: tint }} />
               <span>
                 {task.note || 'Ticked off.'} <span className="mono">· {new Date(task.completedAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}</span>
@@ -194,7 +193,10 @@ function TaskRow({
             </div>
           )}
         </div>
-        <div className="flex shrink-0 items-center gap-1">
+        <div
+          className="flex shrink-0 items-center gap-1"
+          style={direction === 'rtl' ? { marginRight: 'auto' } : undefined}
+        >
           <select
             value={task.agentId}
             onChange={(event) => actions.updateTask(project.id, task.id, { agentId: event.target.value })}
