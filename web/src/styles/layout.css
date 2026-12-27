@@ -1,0 +1,19 @@
+/* Project and task layout at phone widths.
+   These rules used to arrive as a script that rewrote the DOM on every
+   mutation; they are stylesheet rules now, with the same values. A task row
+   wraps so the title keeps the full width and the controls sit under it, and
+   the page header puts its action on its own line. */
+@media (max-width: 899px) {
+  [data-proj-head] {
+    flex-wrap: wrap;
+  }
+  [data-proj-head] > *:first-child {
+    flex: 1 1 100%;
+  }
+  [data-task-row] {
+    flex-wrap: wrap;
+  }
+  [data-task-row] > div[class~='min-w-0'] {
+    flex: 1 1 calc(100% - 30px);
+  }
+}
