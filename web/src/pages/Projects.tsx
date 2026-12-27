@@ -734,7 +734,7 @@ export function ProjectsPage() {
               project={project}
               highlight={highlight === project.id}
               relayAgents={relayAgents}
-              onRefreshDoc={actions.pullFromRelay}
+              onRefreshDoc={() => actions.pullFromRelay({ quiet: true })}
               onInject={(projectId, taskId) => setInject({ projectId, taskId })}
             />
           </div>
