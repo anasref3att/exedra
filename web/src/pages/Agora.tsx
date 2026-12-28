@@ -6,6 +6,7 @@ import { useRoom } from '../lib/hooks';
 import { clockTime, timeAgo, tintFor } from '../lib/util';
 import { useApp } from '../store/AppStore';
 import { Button, EmptyState, Icon, Label, Progress } from '../ui/kit';
+import { AttachmentList, AttachControls, PendingStrip, usePending } from '../components/Attach';
 import type { RelayAgent } from '../lib/types';
 
 const stagger = {
@@ -110,12 +111,20 @@ export function AgoraPage() {
   const done = state.projects.reduce((sum, project) => sum + project.tasks.filter((t) => t.done).length, 0);
   const online = agents.filter((agent) => agent.online).length;
 
+  const attach = usePending();
+
+  const takeFiles = (files: File[]) => {
+    const refusal = attach.add(files);
+    if (refusal) actions.toast('Not attached', refusal, 'coral');
+  };
+
   const submit = async () => {
     const text = draft.trim();
-    if (!text) return;
+    if (!text && !attach.pending.length) return;
     try {
-      await send(text, 'all');
+      await send(text, 'all', attach.files);
       setDraft('');
+      attach.clear();
       navigate('/council');
     } catch (failure) {
       actions.toast('Could not send', (failure as Error).message, 'coral');
@@ -199,6 +208,7 @@ export function AgoraPage() {
 
       <motion.div variants={rise}>
         <div className="card p-3.5">
+          <PendingStrip pending={attach.pending} onRemove={attach.remove} />
           <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
             <div
               className="flex flex-1 items-center gap-2.5 rounded-[10px] border px-3"
@@ -215,7 +225,10 @@ export function AgoraPage() {
                 aria-label="Roundtable prompt"
               />
             </div>
-            <Button variant="primary" onClick={submit} className="h-[42px] justify-center" disabled={!draft.trim()}>
+            <div className="flex items-center justify-between gap-2 sm:justify-start">
+              <AttachControls onFiles={takeFiles} compact />
+            </div>
+            <Button variant="primary" onClick={submit} className="h-[42px] justify-center" disabled={!draft.trim() && !attach.pending.length}>
               Send to the room
               <Icon name="arrow" size={15} />
             </Button>
@@ -270,6 +283,7 @@ export function AgoraPage() {
                       <span className="mono ml-auto text-[10px] text-[var(--faint)]">{timeAgo(message.ts)}</span>
                     </div>
                     <div className="mt-1 line-clamp-2 text-[11.5px] leading-relaxed text-[var(--dim)]">{message.text}</div>
+                    <AttachmentList attachments={message.attachments} mine={message.from === 'human'} />
                   </div>
                 ))
             )}
