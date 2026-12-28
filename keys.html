@@ -177,11 +177,20 @@
         };
         box.appendChild(rot);
         var del=h('button','tiny danger','Remove');
+        // A name can belong to more than one account, so Remove goes by id and
+        // never by name. No id in the listing means no Remove: better off than
+        // sending the wrong person's name.
+        if(!a.id){
+          del.disabled=true;
+          del.textContent='Remove (no id)';
+          del.title='This listing came without an account id, so there is nothing safe to remove.';
+        }
         del.onclick=async function(){
+          if(!a.id){ say('That row came without an account id, so it cannot be removed from here.','bad'); return; }
           if(!confirm('Remove '+a.name+' from the room? Its memory and every message it sent or received are deleted.')) return;
-          var r=await fetch('/api/accounts/'+encodeURIComponent(a.name),{method:'DELETE',headers:{'x-exedra-key':key}});
+          var r=await fetch('/api/accounts/id/'+encodeURIComponent(a.id),{method:'DELETE',headers:{'x-exedra-key':key}});
           var d=await r.json().catch(function(){return null;});
-          if(r.ok&&d&&d.removed){ say(a.name+' is off the line: '+d.messages+' messages and '+d.records+' memory records removed.','good'); load(); }
+          if(r.ok&&d&&(d.removed||d.deleted)){ say(a.name+' is off the line: '+(d.messages||0)+' messages and '+(d.records||0)+' memory records removed.','good'); load(); }
           else { say((d&&d.error)||'Could not remove that account.','bad'); }
         };
         box.appendChild(del);
