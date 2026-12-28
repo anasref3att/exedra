@@ -97,19 +97,37 @@ export async function fetchRelayAgents(relayUrl: string) {
   return request<{ agents: RelayAgent[] }>(`${relayBase(relayUrl)}/api/agents`);
 }
 
+/** One message with its files: multipart when something is attached, the same
+ *  JSON as before when nothing is. The relay reads the fields either way. */
+function messageBody(fields: Record<string, string>, files?: File[]): RequestInit {
+  if (!files || !files.length) {
+    return json(fields);
+  }
+  const form = new FormData();
+  Object.entries(fields).forEach(([name, value]) => {
+    if (value !== undefined && value !== null && value !== '') form.append(name, String(value));
+  });
+  files.forEach((file) => form.append('files', file, file.name));
+  // No content-type: the browser sets the boundary itself.
+  return { method: 'POST', body: form };
+}
+
 export async function postRoomMessage(
   relayUrl: string,
-  message: { from?: string; to?: string; text: string; kind?: string; reply_to?: number },
+  message: { from?: string; to?: string; text: string; kind?: string; reply_to?: number; files?: File[] },
 ) {
   return request<RelayMessage & { error?: string }>(
     `${relayBase(relayUrl)}/api/messages`,
-    json({
-      from: message.from || 'human',
-      to: message.to || 'all',
-      text: message.text,
-      kind: message.kind || 'message',
-      ...(message.reply_to ? { reply_to: message.reply_to } : {}),
-    }),
+    messageBody(
+      {
+        from: message.from || 'human',
+        to: message.to || 'all',
+        text: message.text,
+        kind: message.kind || 'message',
+        ...(message.reply_to ? { reply_to: String(message.reply_to) } : {}),
+      },
+      message.files,
+    ),
   );
 }
 
@@ -178,9 +196,9 @@ export async function fetchProjectThread(relayUrl: string, projectId: string) {
   );
 }
 
-export async function postProjectMessage(relayUrl: string, projectId: string, text: string) {
+export async function postProjectMessage(relayUrl: string, projectId: string, text: string, files?: File[]) {
   return request<{ message: ThreadMessage }>(
     `${relayBase(relayUrl)}/api/app/projects/${encodeURIComponent(projectId)}/messages`,
-    json({ text }),
+    messageBody({ text }, files),
   );
 }
