@@ -244,6 +244,36 @@ func (s *FileStore) sweep() int {
 
 // handleFile serves one file back to the account it belongs to, and to nobody
 // else. The page reaches it with its session; an agent with its own key.
+
+// accountUser is the person whose account a key entry belongs to, so two agents
+// on one account resolve to the same scope. An entry with no owner is its own
+// scope.
+func (r *Room) accountUser(id string) string {
+	id = strings.TrimSpace(id)
+	if id == "" || r.accts == nil {
+		return id
+	}
+	if a, ok := r.accts.byID(id); ok && strings.TrimSpace(a.Owner) != "" {
+		return strings.TrimSpace(a.Owner)
+	}
+	return id
+}
+
+// sameFileAccount says whether the caller belongs to the account that owns the
+// file. A file a project thread carries is the account's, not the uploading
+// key's: every agent on that account reads it, because the worker has to open
+// the very data it plans from.
+func (r *Room) sameFileAccount(fileOwner string, a account) bool {
+	fileOwner = strings.TrimSpace(fileOwner)
+	if fileOwner == "" {
+		return false
+	}
+	if strings.EqualFold(fileOwner, a.ID) {
+		return true
+	}
+	return strings.EqualFold(r.accountUser(fileOwner), r.accountUser(a.ID))
+}
+
 func (r *Room) handleFile(w http.ResponseWriter, req *http.Request) {
 	if req.Method != http.MethodGet && req.Method != http.MethodHead {
 		http.Error(w, "GET only", http.StatusMethodNotAllowed)
@@ -267,7 +297,7 @@ func (r *Room) handleFile(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	a, ok := r.files.get(id)
-	if !ok || !strings.EqualFold(a.Owner, acct.ID) {
+	if !ok || !r.sameFileAccount(a.Owner, acct) {
 		// another account's file answers the same way a file that does not
 		// exist does: a refusal never says what is there
 		readRefused(w)
