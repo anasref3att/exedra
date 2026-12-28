@@ -28,6 +28,10 @@ export interface Project {
   name: string;
   goal: string;
   owner: string;
+  /** The pair a project runs on: the leader plans and reviews, the worker
+   *  executes. An agent name, or null when nobody is assigned yet. */
+  leader?: string | null;
+  worker?: string | null;
   due: string;
   createdAt: string;
   tasks: Task[];
