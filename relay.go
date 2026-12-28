@@ -196,6 +196,7 @@ func newRoom(dir, me string) (*Room, error) {
 	}
 	r.app = store
 	store.onProjects = r.onProjectsChanged
+	store.onRoster = r.onRosterOf
 	db, err := openDB(dir)
 	if err != nil {
 		return nil, err
