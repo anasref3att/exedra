@@ -234,10 +234,11 @@ func (s *FileStore) sweep() int {
 	if gone > 0 {
 		_ = s.saveLocked()
 	}
+	kept := len(s.items) - gone
 	s.mu.Unlock()
-	if gone > 0 {
-		log.Printf("exedra: files sweep removed %d that had reached their time (%s)", gone, fileTTL())
-	}
+	// every sweep says it ran, not only the ones that found something: a quiet
+	// relay is exactly when you want to see the timer still ticking
+	log.Printf("exedra: files sweep: %d removed, %d kept, ttl %s", gone, kept, fileTTL())
 	return gone
 }
 
