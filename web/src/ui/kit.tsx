@@ -43,6 +43,10 @@ export const ICONS: Record<string, string> = {
   refresh: 'M4 12a8 8 0 0113.7-5.7L20 8M20 4v4h-4M20 12a8 8 0 01-13.7 5.7L4 16M4 20v-4h4',
   clock: 'M12 4a8 8 0 100 16 8 8 0 000-16zM12 8v4.5l3 1.5',
   command: 'M9 6a3 3 0 10-3 3h3V6zM15 6a3 3 0 113 3h-3V6zM9 18a3 3 0 11-3-3h3v3zM15 18a3 3 0 103-3h-3v3zM9 9h6v6H9z',
+  photo: 'M4 6h16v12H4zM9 11.5a1.5 1.5 0 100-3 1.5 1.5 0 000 3M4.5 17l5-5 4 4 2.5-2.5 3.5 3.5',
+  mic: 'M12 4a2.5 2.5 0 00-2.5 2.5v5a2.5 2.5 0 005 0v-5A2.5 2.5 0 0012 4zM6.5 11a5.5 5.5 0 0011 0M12 16.5V20M9 20h6',
+  file: 'M7 3h7l4 4v14H7zM14 3v4h4',
+  stop: 'M7 7h10v10H7z',
 };
 
 export type IconName = keyof typeof ICONS | string;
