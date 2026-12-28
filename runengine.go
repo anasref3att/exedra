@@ -1301,12 +1301,16 @@ func (r *Room) handleProjectThread(userID string, w http.ResponseWriter, req *ht
 		next = msgs[len(msgs)-1].ID
 	}
 	// the same shape as the room's messages, with "at" beside "ts" so a reader
-	// built on either name finds the time where it looks for it
+	// built on either name finds the time where it looks for it, and the same
+	// attachments the write returned: a file sent here must survive the next
+	// poll, and one past its day must read as expired rather than as a link
+	r.markExpired(msgs)
 	out := make([]map[string]any, 0, len(msgs))
 	for _, m := range msgs {
 		out = append(out, map[string]any{
 			"id": m.ID, "at": m.TS, "ts": m.TS, "from": m.From, "to": m.To,
 			"kind": m.Kind, "text": m.Text, "project": m.Project,
+			"reply_to": m.ReplyTo, "attachments": m.Attachments,
 		})
 	}
 	writeJSON(w, 200, map[string]any{"project": id, "messages": out, "next": next, "count": len(out)})
