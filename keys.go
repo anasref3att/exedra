@@ -242,5 +242,8 @@ func (r *Room) purgeAccount(id string) map[string]any {
 		out["rows"] = rows
 	}
 	out["keys"] = r.accts.removeByOwner(id)
+	if r.files != nil {
+		out["files"] = r.files.removeByOwner(id)
+	}
 	return out
 }
