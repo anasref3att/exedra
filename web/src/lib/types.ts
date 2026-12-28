@@ -103,6 +103,16 @@ export interface RelayAgent {
   last?: string;
 }
 
+/** A file that went up with a message. `url` is absolute and already carries
+ *  the reader's access: the page's cookie opens it, another account gets 401. */
+export interface Attachment {
+  id: string;
+  name: string;
+  mime: string;
+  size: number;
+  url: string;
+}
+
 export interface RelayMessage {
   id: number;
   ts: string;
@@ -111,6 +121,7 @@ export interface RelayMessage {
   kind: string;
   text: string;
   reply_to?: number;
+  attachments?: Attachment[];
 }
 
 export interface MemoryRecord {
@@ -169,4 +180,5 @@ export interface ThreadMessage {
   to?: string;
   text: string;
   taskId?: string;
+  attachments?: Attachment[];
 }
