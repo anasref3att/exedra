@@ -958,7 +958,11 @@ func (r *Room) applyPlan(userID, project string, plan []runTask, manager string)
 			}
 			his.ID = id
 			next = append(next, his)
-			out = append(out, hisDoc(his, run.Stamp))
+			owner := ""
+			if old, ok := doc[id]; ok {
+				owner, _ = old["agentId"].(string)
+			}
+			out = append(out, hisDoc(his, run.Stamp, owner))
 			used[id] = true
 			continue
 		}
@@ -968,7 +972,11 @@ func (r *Room) applyPlan(userID, project string, plan []runTask, manager string)
 		used[id] = true
 		t := runTask{ID: id, Title: title, Subs: pt.Subs}
 		next = append(next, t)
-		out = append(out, runTaskDoc(t, run.Stamp))
+		owner := ""
+		if old, ok := doc[id]; ok {
+			owner, _ = old["agentId"].(string)
+		}
+		out = append(out, runTaskDoc(t, run.Stamp, owner))
 	}
 	// anything else he owns stays on the page and stays out of the run: a run
 	// only ever walks what was written for it
@@ -1054,21 +1062,26 @@ func docTask(t map[string]any) runTask {
 }
 
 // hisDoc writes one of his own tasks back as it stands, marked as his.
-func hisDoc(t runTask, runID string) map[string]any {
-	out := runTaskDoc(t, runID)
+func hisDoc(t runTask, runID, owner string) map[string]any {
+	out := runTaskDoc(t, runID, owner)
 	out["source"] = "you"
 	return out
 }
 
 // runTaskDoc is a plan task as the project's task list carries it.
-func runTaskDoc(t runTask, runID string) map[string]any {
+func runTaskDoc(t runTask, runID, owner string) map[string]any {
 	subs := make([]any, 0, len(t.Subs))
 	for _, s := range t.Subs {
 		subs = append(subs, map[string]any{"title": s.Title, "done": s.Done})
 	}
+	// the owner the page put on the task is his, not the plan's: a rewritten
+	// task keeps the agent it was already given
+	if strings.TrimSpace(owner) == "" {
+		owner = "any"
+	}
 	out := map[string]any{
 		"id": t.ID, "title": t.Title, "done": t.Done,
-		"agentId": "any", "completedAt": nil, "note": "", "source": "manager",
+		"agentId": owner, "completedAt": nil, "note": "", "source": "manager",
 	}
 	if runID != "" {
 		out["runId"] = runID
@@ -1119,7 +1132,14 @@ func (r *Room) mirrorPlan(userID, project string, run *projectRun) {
 	written := map[string]bool{}
 	for _, t := range run.Tasks {
 		written[t.ID] = true
-		doc := runTaskDoc(t, run.Stamp)
+		owner := ""
+		for _, old := range cur {
+			if taskID(old) == t.ID {
+				owner, _ = old["agentId"].(string)
+				break
+			}
+		}
+		doc := runTaskDoc(t, run.Stamp, owner)
 		if run.Human[t.ID] {
 			// his version of this task, so the plan can never claim it back
 			doc["source"] = "you"
