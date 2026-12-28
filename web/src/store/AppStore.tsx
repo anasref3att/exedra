@@ -185,6 +185,8 @@ export function cleanProjects(raw: unknown): Project[] {
       name: typeof project.name === 'string' && project.name.trim() ? project.name : 'Untitled project',
       goal: typeof project.goal === 'string' ? project.goal : '',
       owner: typeof project.owner === 'string' ? project.owner : '',
+      leader: typeof project.leader === 'string' && project.leader ? project.leader : null,
+      worker: typeof project.worker === 'string' && project.worker ? project.worker : null,
       due: typeof project.due === 'string' ? project.due : '',
       createdAt: typeof project.createdAt === 'string' ? project.createdAt : '',
       tasks,
