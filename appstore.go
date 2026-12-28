@@ -27,6 +27,9 @@ type AppStore struct {
 	// onProjects tells the room the projects document changed, so a box ticked
 	// by hand moves a run along the same way an agent's marker does
 	onProjects func(id string)
+	// onRoster says whether a name is an agent this account has, so a project
+	// cannot be given a leader or a worker that is not on the roster.
+	onRoster func(userID, name string) bool
 }
 
 func newAppStore(dir string) (*AppStore, error) {
@@ -163,6 +166,7 @@ func (a *AppStore) handleApp(userID string, w http.ResponseWriter, req *http.Req
 		a.mu.Lock()
 		defer a.mu.Unlock()
 		a.use(userID)
+		ensureDocProjects(a.cur)
 		writeJSON(w, 200, a.cur)
 	case http.MethodPut, http.MethodPost:
 		var doc map[string]any
@@ -170,9 +174,13 @@ func (a *AppStore) handleApp(userID string, w http.ResponseWriter, req *http.Req
 			http.Error(w, "bad json", http.StatusBadRequest)
 			return
 		}
+		if msg := a.checkDocProjects(userID, doc); refuseProjectPeople(w, msg) {
+			return
+		}
 		a.mu.Lock()
 		defer a.mu.Unlock()
 		a.use(userID)
+		ensureDocProjects(doc)
 		if _, ok := doc["revision"]; !ok {
 			doc["revision"] = a.revision()
 		}
@@ -206,10 +214,12 @@ func (a *AppStore) handleCollection(userID string, w http.ResponseWriter, req *h
 		a.mu.Lock()
 		defer a.mu.Unlock()
 		a.use(userID)
+		items := a.collection(name)
+		ensureProjectsPeople(name, items)
 		writeJSON(w, 200, map[string]any{
 			"revision":   a.revision(),
 			"collection": name,
-			"items":      a.collection(name),
+			"items":      items,
 		})
 		return
 	}
@@ -225,9 +235,13 @@ func (a *AppStore) handleCollection(userID string, w http.ResponseWriter, req *h
 			http.Error(w, "id is required", http.StatusBadRequest)
 			return
 		}
+		if msg := a.checkProjectPeople(userID, item); refuseProjectPeople(w, msg) {
+			return
+		}
 		a.mu.Lock()
 		defer a.mu.Unlock()
 		a.use(userID)
+		ensureProjectPeople(item)
 		items := a.collection(name)
 		replaced := false
 		for i, it := range items {
@@ -279,6 +293,9 @@ func (a *AppStore) handleCollection(userID string, w http.ResponseWriter, req *h
 			http.NotFound(w, req)
 			return
 		}
+		if m, ok := items[idx].(map[string]any); ok {
+			ensureProjectPeople(m)
+		}
 		writeJSON(w, 200, items[idx])
 	case http.MethodPatch, http.MethodPut:
 		if idx < 0 {
@@ -302,6 +319,10 @@ func (a *AppStore) handleCollection(userID string, w http.ResponseWriter, req *h
 			merged[k] = v
 		}
 		merged["id"] = id
+		if msg := a.checkProjectPeople(userID, merged); refuseProjectPeople(w, msg) {
+			return
+		}
+		ensureProjectPeople(merged)
 		items[idx] = merged
 		if a.cur != nil {
 			a.cur[name] = items
