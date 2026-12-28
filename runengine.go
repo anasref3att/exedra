@@ -578,7 +578,9 @@ func firstRunTask(run *projectRun) *runTask {
 	return nil
 }
 
-// dispatchTask hands one task to the manager, with its steps in order.
+// dispatchTask hands one task to the worker, with its steps in order. The
+// manager wrote the plan and reviews the result; it does not walk the task, so
+// the run never reads as the manager working on it.
 func (r *Room) dispatchTask(userID, project string, task *runTask) {
 	proj := r.app.projectFor(userID, project)
 	r.mu.Lock()
@@ -590,17 +592,19 @@ func (r *Room) dispatchTask(userID, project string, task *runTask) {
 	manager, worker := run.Manager, run.Worker
 	run.Task = task.ID
 	run.Title = task.Title
-	run.Agent = manager
-	run.Action = "handing \"" + task.Title + "\" to " + worker
-	run.Awaiting = manager
-	run.AwaitingFor = "handing \"" + task.Title + "\" to " + worker
+	run.Agent = worker
+	run.Action = "working on \"" + task.Title + "\""
+	run.Awaiting = worker
+	run.AwaitingFor = "doing \"" + task.Title + "\""
 	run.Since = nowRFC()
 	run.Nudged = false
 	run.UpdatedAt = run.Since
-	run.Log = appendRunLog(run.Log, runLogEntry{At: run.Since, From: "relay", To: manager, TaskID: task.ID, Text: "dispatch: " + task.Title})
+	run.Log = appendRunLog(run.Log, runLogEntry{At: run.Since, From: "relay", To: worker, TaskID: task.ID, Text: "dispatch: " + task.Title})
 	r.saveRunsLocked()
 	r.mu.Unlock()
-	r.postRun(userID, project, manager, dispatchTaskText(proj, task, manager, worker))
+	r.postRun(userID, project, worker, dispatchTaskText(proj, task, manager, worker))
+	// the manager hears about it as planning, and comes back for the review
+	r.postRun(userID, project, manager, "Planning: task "+task.ID+" (\""+task.Title+"\") is with "+worker+" now. Nothing for you to run; review it when "+worker+" reports it done.")
 }
 
 // seedPlanTasks is the run's starting plan: the tasks the project already
@@ -664,16 +668,15 @@ func planningKickoff(proj map[string]any, manager, worker string, seeded []runTa
 // dispatchTaskText is the task, its steps, and the two markers that end it.
 func dispatchTaskText(proj map[string]any, task *runTask, manager, worker string) string {
 	var b strings.Builder
-	b.WriteString(manager + ", task " + task.ID + " is next: \"" + task.Title + "\".\n\n")
+	b.WriteString(worker + ", task " + task.ID + " is yours: \"" + task.Title + "\". " + manager + " wrote the plan and reviews the result.\n\n")
 	if len(task.Subs) > 0 {
 		b.WriteString("Its steps, in order:\n")
 		for i, s := range task.Subs {
 			b.WriteString("  " + strconv.Itoa(i+1) + ". " + s.Title + "\n")
 		}
-		b.WriteString("\nHand them to " + worker + " one at a time: post from " + manager + " to " + worker + " with the step, read its report, then send the next one.\n")
-		b.WriteString("The worker marks each finished step with #sub-" + task.ID + "-<n> done, n being the step's number.\n")
+		b.WriteString("\nDo them in order. Mark each one finished, on its own line, with #sub-" + task.ID + "-<n> done, n being the step's number.\n")
 	} else {
-		b.WriteString("It has no steps under it: hand the task itself to " + worker + ", from " + manager + " to " + worker + ".\n")
+		b.WriteString("It has no steps under it: do the task itself.\n")
 	}
 	b.WriteString("\nEverything goes in this project's own thread (POST /api/app/projects/" + projectID(proj) + "/messages), not the room.\n")
 	b.WriteString("\nWhen the task is really done, put this line on its own line in your reply to the thread:\n")
