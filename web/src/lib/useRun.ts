@@ -49,7 +49,7 @@ export function useRun(relayUrl: string, projectId: string, onChanged?: () => vo
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
-  const lastStatus = useRef<string | null>(null);
+  const lastSignal = useRef<string>('');
   const changed = useRef(onChanged);
   changed.current = onChanged;
 
@@ -59,10 +59,19 @@ export function useRun(relayUrl: string, projectId: string, onChanged?: () => vo
       const next = normalise(pickRun(res));
       setRun(next);
       setError(null);
-      const status = next?.status || null;
-      if (status !== lastStatus.current) {
-        lastStatus.current = status;
-        changed.current?.();
+      // The page re-reads the document whenever the run moves on: a new status,
+      // a different task, or a task that just finished. That is what ticks a
+      // task on the card without a reload.
+      const signal = next
+        ? [next.status, next.currentTaskId || '', next.progress?.done ?? '', next.progress?.total ?? '', (next.log || []).length].join('|')
+        : '';
+      const wasLive = LIVE_STATUSES.has(lastSignal.current.split('|')[0] || '');
+      const isLive = !!next && LIVE_STATUSES.has(next.status);
+      if (signal !== lastSignal.current) {
+        lastSignal.current = signal;
+        // A pull on every mount would be noise; a pull while a run is moving,
+        // or as it leaves the line, is what keeps the card honest.
+        if (isLive || wasLive) changed.current?.();
       }
     } catch (failure) {
       // A project the relay has not caught up with yet answers 404 on the read.
@@ -76,7 +85,7 @@ export function useRun(relayUrl: string, projectId: string, onChanged?: () => vo
   }, [relayUrl, projectId]);
 
   useEffect(() => {
-    lastStatus.current = null;
+    lastSignal.current = '';
     void read();
   }, [read]);
 
@@ -98,7 +107,7 @@ export function useRun(relayUrl: string, projectId: string, onChanged?: () => vo
         const next = normalise(pickRun(res));
         setRun(next);
         setError(null);
-        lastStatus.current = next?.status || null;
+        lastSignal.current = next ? [next.status, next.currentTaskId || '', next.progress?.done ?? ''].join('|') : '';
         changed.current?.();
       } catch (failure) {
         setError((failure as Error).message);
@@ -138,7 +147,7 @@ export function useRun(relayUrl: string, projectId: string, onChanged?: () => vo
           const next = normalise(pickRun(res));
           setRun(next);
           setError(null);
-          lastStatus.current = next?.status || null;
+          lastSignal.current = next ? [next.status, next.currentTaskId || '', next.progress?.done ?? ''].join('|') : '';
           changed.current?.();
         } catch (failure) {
           setError((failure as Error).message);
