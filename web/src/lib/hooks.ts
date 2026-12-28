@@ -53,8 +53,8 @@ export function useRoom(relayUrl: string, { intervalMs = 2500, limit = 200 } = {
   }, [relayUrl, intervalMs, limit]);
 
   const send = useCallback(
-    async (text: string, to = 'all') => {
-      const message = await postRoomMessage(relayUrl, { from: 'human', to, text });
+    async (text: string, to = 'all', files?: File[]) => {
+      const message = await postRoomMessage(relayUrl, { from: 'human', to, text, files });
       setMessages((current) => (current.some((m) => m.id === message.id) ? current : [...current, message]));
       cursor.current = Math.max(cursor.current, message.id);
       return message;
