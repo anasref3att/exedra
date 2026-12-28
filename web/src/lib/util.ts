@@ -79,11 +79,16 @@ const STRONG = /[A-Za-z\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE7
 /** Direction is decided per string, never per row: a string that opens in
  *  Arabic is an Arabic string, and Latin only wins when it opens in Latin and
  *  dominates. See DESIGN.md, "Direction of a mixed string". */
-export const directionOf = (text: string): 'rtl' | 'ltr' => {
-  const arabic = (text.match(ARABIC) || []).length;
+/** A project, a task or an agent can arrive from the relay without the field a
+ *  card wants to print. Direction is never the place a view dies: a missing
+ *  string is simply left to right. */
+export const directionOf = (text?: string | null): 'rtl' | 'ltr' => {
+  const value = typeof text === 'string' ? text : '';
+  if (!value) return 'ltr';
+  const arabic = (value.match(ARABIC) || []).length;
   if (!arabic) return 'ltr';
-  const latin = (text.match(LATIN) || []).length;
-  const first = text.match(STRONG);
+  const latin = (value.match(LATIN) || []).length;
+  const first = value.match(STRONG);
   const opensArabic = !!(first && ARABIC_ONE.test(first[0]));
   return opensArabic || arabic > latin ? 'rtl' : 'ltr';
 };
