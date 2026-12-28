@@ -156,6 +156,13 @@ export async function stopRun(relayUrl: string, projectId: string) {
   );
 }
 
+export async function acceptRun(relayUrl: string, projectId: string) {
+  return request<{ run: Run | null }>(
+    `${relayBase(relayUrl)}/api/app/run/${encodeURIComponent(projectId)}/accept`,
+    { method: 'POST' },
+  );
+}
+
 export async function approveRun(relayUrl: string, projectId: string) {
   return request<{ run: Run | null }>(
     `${relayBase(relayUrl)}/api/app/run/${encodeURIComponent(projectId)}/approve`,
