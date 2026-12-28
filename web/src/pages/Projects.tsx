@@ -367,6 +367,7 @@ function ProjectCard({
           busy={run.busy}
           thread={thread.messages}
           onApprove={() => void run.approve()}
+          onAccept={() => void run.accept()}
           onStop={() => void run.stop()}
           onRefresh={() => void run.refresh()}
           onSay={thread.send}
