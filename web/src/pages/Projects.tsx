@@ -316,9 +316,11 @@ function ProjectCard({
                   <Avatar agent={lead} size={15} /> {lead.name} leads
                 </span>
               )}
-              <span className="mono">
-                due {dueLabel(project.due)}
-              </span>
+              {project.due && (
+                <span className="mono">
+                  due {dueLabel(project.due)}
+                </span>
+              )}
               <span className="mono">{project.tasks.length} tasks</span>
             </div>
           </div>
