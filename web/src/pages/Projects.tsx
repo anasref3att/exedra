@@ -263,10 +263,15 @@ function ProjectCard({
   const lead = state.agents.find((agent) => agent.id === project.owner);
   const team = useMemo(() => {
     const names: string[] = [];
+    // The pair already on the project comes first, so a saved name always has
+    // an option of its own even before the roster answers.
+    [project.leader, project.worker].forEach((name) => {
+      if (name && !names.includes(name)) names.push(name);
+    });
     relayAgents.forEach((agent) => agent.name && !names.includes(agent.name) && names.push(agent.name));
     state.agents.forEach((agent) => agent.name && !names.includes(agent.name) && names.push(agent.name));
     return names;
-  }, [relayAgents, state.agents]);
+  }, [relayAgents, state.agents, project.leader, project.worker]);
 
   // A new task goes to the project's worker unless someone picks otherwise.
   useEffect(() => {
