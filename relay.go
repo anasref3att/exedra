@@ -1947,7 +1947,42 @@ func (r *Room) pingAgent(m Message) {
 	subject := "Exedra room ping"
 	body := fmt.Sprintf("message id %d\nfrom %s to %s\n%s\n\n%s\n",
 		m.ID, m.From, m.To, m.TS, m.Text)
+	r.deliverPing(subject, body, m)
+}
 
+// pingTask tells an agent that a task in a project's thread is waiting on it:
+// the same ping path a room message uses, with the project and the task in the
+// subject, so whoever reads the ping knows what it is being woken for.
+func (r *Room) pingTask(userID, project, to, text string) {
+	to = strings.TrimSpace(to)
+	if to == "" || strings.EqualFold(to, r.me) || strings.EqualFold(to, "all") {
+		return
+	}
+	if strings.EqualFold(to, "relay") {
+		return
+	}
+	task := ""
+	status := ""
+	r.mu.Lock()
+	if run := r.runsLocked()[runKey(userID, project)]; run != nil {
+		task, status = run.Task, run.Status
+	}
+	r.mu.Unlock()
+	if task == "" && status == "review" {
+		task = "review"
+	}
+	if task == "" {
+		task = "plan"
+	}
+	subject := "Exedra task " + project + " " + task + " to " + to
+	body := fmt.Sprintf("project %s\ntask %s\nto %s\nrun %s\n\n%s\n", project, task, to, status, text)
+	r.deliverPing(subject, body, Message{From: "relay", To: to, Text: text, Project: project, UserID: userID})
+}
+
+// deliverPing is the one path a ping leaves by: the webhook when one is set,
+// the mail otherwise. Nothing else wakes an agent, so a task that needs one
+// comes through here too.
+func (r *Room) deliverPing(subject, body string, m Message) {
 	if url := strings.TrimSpace(os.Getenv("EXEDRA_PING_URL")); url != "" {
 		payload, _ := json.Marshal(map[string]any{
 			"token":   os.Getenv("EXEDRA_PING_TOKEN"),
