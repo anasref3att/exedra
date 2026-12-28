@@ -4,6 +4,7 @@ import { useApp } from '../store/AppStore';
 import { useRoom } from '../lib/hooks';
 import { clockTime, timeAgo, tintFor } from '../lib/util';
 import { Button, EmptyState, Icon, Label } from '../ui/kit';
+import { AttachmentList, AttachControls, PendingStrip, usePending } from '../components/Attach';
 import type { RelayAgent, RelayMessage } from '../lib/types';
 
 /** Latin and Arabic runs are wrapped so each keeps its own direction inside a
@@ -53,7 +54,7 @@ function MessageBubble({ message, agents }: { message: RelayMessage; agents: Rel
               }
         }
       >
-        {mine ? 'You' : message.from.slice(0, 2)}
+        {mine ? 'Y' : message.from.slice(0, 2)}
       </span>
       <div className={`flex min-w-0 flex-1 flex-col ${mine ? 'items-end' : 'items-start'}`}>
         <div className={`flex max-w-full flex-wrap items-center gap-x-2 gap-y-1 ${mine ? 'justify-end' : ''}`}>
@@ -79,6 +80,7 @@ function MessageBubble({ message, agents }: { message: RelayMessage; agents: Rel
         >
           <MixedText text={message.text} />
         </div>
+        <AttachmentList attachments={message.attachments} mine={mine} />
       </div>
     </motion.div>
   );
@@ -90,6 +92,7 @@ export function CouncilPage() {
   const [draft, setDraft] = useState('');
   const [target, setTarget] = useState('all');
   const [sending, setSending] = useState(false);
+  const attach = usePending();
   const scroller = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -101,16 +104,22 @@ export function CouncilPage() {
 
   const submit = async () => {
     const text = draft.trim();
-    if (!text || sending) return;
+    if ((!text && !attach.pending.length) || sending) return;
     setSending(true);
     try {
-      await send(text, target);
+      await send(text, target, attach.files);
       setDraft('');
+      attach.clear();
     } catch (failure) {
       actions.toast('Could not send', (failure as Error).message, 'coral');
     } finally {
       setSending(false);
     }
+  };
+
+  const takeFiles = (files: File[]) => {
+    const refusal = attach.add(files);
+    if (refusal) actions.toast('Not attached', refusal, 'coral');
   };
 
   return (
@@ -209,6 +218,7 @@ export function CouncilPage() {
           </div>
 
           <div className="border-t px-3 py-3" style={{ borderColor: 'var(--line)' }}>
+            <PendingStrip pending={attach.pending} onRemove={attach.remove} />
             <div className="flex items-end gap-2">
               <div className="flex-1 rounded-[12px] border" style={{ borderColor: 'var(--line)', background: 'var(--bg)' }}>
                 <textarea
@@ -224,14 +234,14 @@ export function CouncilPage() {
                   aria-label="Message the room"
                 />
                 <div className="flex items-center gap-2 px-2 pb-2">
-                  <span className="mono text-[10px] text-[var(--faint)]">to {target === 'all' ? 'everyone' : target}</span>
-                  <span className="mono ml-auto text-[10px] text-[var(--faint)]">⌘↵</span>
+                  <AttachControls onFiles={takeFiles} disabled={sending} compact />
+                  <span className="mono ml-auto text-[10px] text-[var(--faint)]">to {target === 'all' ? 'everyone' : target}</span>
                 </div>
               </div>
               <Button
                 variant="primary"
                 onClick={submit}
-                disabled={!draft.trim() || sending}
+                disabled={(!draft.trim() && !attach.pending.length) || sending}
                 className="h-[46px] px-3"
                 aria-label="Send to the room"
               >
