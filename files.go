@@ -253,8 +253,17 @@ func (r *Room) accountUser(id string) string {
 	if id == "" || r.accts == nil {
 		return id
 	}
-	if a, ok := r.accts.byID(id); ok && strings.TrimSpace(a.Owner) != "" {
-		return strings.TrimSpace(a.Owner)
+	if a, ok := r.accts.byID(id); ok {
+		if o := strings.TrimSpace(a.Owner); o != "" {
+			return o
+		}
+		// the entry the person's own key lives under carries no owner of its
+		// own: it belongs to the account that runs the relay
+		if a.Admin || strings.EqualFold(a.Name, r.me) {
+			if owner := r.ownerAccount(); owner != "" {
+				return owner
+			}
+		}
 	}
 	return id
 }
