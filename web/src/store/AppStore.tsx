@@ -554,7 +554,9 @@ export function AppStore({ children }: { children: ReactNode }) {
         setSync((s) => ({ ...s, status: 'loading' }));
         fetchAppDoc(latest.current.settings.relayUrl)
           .then((doc) => {
-            if (!doc.agents.length && !doc.memories.length) throw new Error('the relay has no state yet');
+            // An account with nothing in it yet answers with an empty document.
+            // That is an answer, not an unreachable relay, and the top bar must
+            // not call it one.
             const next: AppState = {
               agents: doc.agents,
               memories: doc.memories,
