@@ -421,7 +421,17 @@ func (r *Room) startRun(w http.ResponseWriter, req *http.Request, userID, projec
 		}
 		r.mu.Unlock()
 	}
-	r.postRun(userID, project, manager, planningKickoff(proj, manager, worker))
+	seed := r.seedPlanTasks(userID, project)
+	if len(seed) > 0 {
+		r.mu.Lock()
+		if run := r.runsLocked()[key]; run != nil && len(run.Tasks) == 0 {
+			run.Tasks = seed
+			run.UpdatedAt = nowRFC()
+			r.saveRunsLocked()
+		}
+		r.mu.Unlock()
+	}
+	r.postRun(userID, project, manager, planningKickoff(proj, manager, worker, seed))
 	r.setAwaiting(userID, project, manager, "writing the plan", "planning: waiting for "+manager+" to write the plan")
 	writeJSON(w, 200, r.runView(userID, project))
 }
@@ -434,12 +444,18 @@ func (r *Room) approveRun(w http.ResponseWriter, req *http.Request, userID, proj
 	}
 
 	key := runKey(userID, project)
+	// a run that started before the project's tasks were read as its plan still
+	// gets them here, so what he approves is the list the project already has
+	seed := r.seedPlanTasks(userID, project)
 	r.mu.Lock()
 	run := r.runsLocked()[key]
 	if run == nil {
 		r.mu.Unlock()
 		writeJSON(w, 409, map[string]any{"error": "no run on this project: start one first"})
 		return
+	}
+	if len(run.Tasks) == 0 && len(seed) > 0 {
+		run.Tasks = seed
 	}
 	if run.Status != "planning" {
 		status := run.Status
@@ -587,8 +603,35 @@ func (r *Room) dispatchTask(userID, project string, task *runTask) {
 	r.postRun(userID, project, manager, dispatchTaskText(proj, task, manager, worker))
 }
 
+// seedPlanTasks is the run's starting plan: the tasks the project already
+// carries, so a project with a list starts from it instead of from nothing.
+func (r *Room) seedPlanTasks(userID, project string) []runTask {
+	proj := r.app.projectFor(userID, project)
+	raw, _ := proj["tasks"].([]any)
+	out := make([]runTask, 0, len(raw))
+	for i, t := range raw {
+		title, id := "", ""
+		if s, ok := t.(string); ok {
+			title = strings.TrimSpace(s)
+		} else if m, ok := t.(map[string]any); ok {
+			title = strings.TrimSpace(taskTitle(m))
+			id = strings.TrimSpace(taskID(m))
+		}
+		if title == "" {
+			continue
+		}
+		if id == "" {
+			id = "task-" + strconv.Itoa(i+1)
+		}
+		out = append(out, runTask{ID: id, Title: title})
+	}
+	return out
+}
+
 // planningKickoff asks the manager for the plan, in a block the relay can read.
-func planningKickoff(proj map[string]any, manager, worker string) string {
+// When the project already has tasks they come with it, and the manager is
+// asked to review and revise that list rather than start from nothing.
+func planningKickoff(proj map[string]any, manager, worker string, seeded []runTask) string {
 	name := projectName(proj)
 	var b strings.Builder
 	b.WriteString("You are the project manager for \"" + name + "\". " + worker + " does the work.\n\n")
@@ -598,9 +641,19 @@ func planningKickoff(proj map[string]any, manager, worker string) string {
 	if d, ok := proj["due"].(string); ok && d != "" {
 		b.WriteString("Due: " + d + "\n")
 	}
-	b.WriteString("\nPlan the work with him before anything runs. Write the task list: one task per line, its steps indented under it, inside a block that starts with #plan and ends with #end:\n\n")
-	b.WriteString("#plan\n- First task\n  - first step\n  - second step\n- Second task\n  - first step\n#end\n\n")
-	b.WriteString("When you revise a plan, keep a task's id in front of it, like \"- [task-abc123] First task\", so the same task is edited instead of added twice.\n")
+	if len(seeded) > 0 {
+		b.WriteString("\nThe project already has this task list, and it is where the plan starts. Review it and revise it: keep what is right, fix what is wrong, add what is missing and take out what does not belong. Send the whole list back inside a block that starts with #plan and ends with #end, one task per line with its steps indented under it, keeping each task's id in front of it so the task is edited instead of added twice:\n\n")
+		b.WriteString("#plan\n")
+		for _, t := range seeded {
+			b.WriteString("- [" + t.ID + "] " + t.Title + "\n")
+		}
+		b.WriteString("#end\n\n")
+		b.WriteString("Nothing runs until he approves, and what he approves is this list, so it is the only thing that has to be right.\n")
+	} else {
+		b.WriteString("\nPlan the work with him before anything runs. Write the task list: one task per line, its steps indented under it, inside a block that starts with #plan and ends with #end:\n\n")
+		b.WriteString("#plan\n- First task\n  - first step\n  - second step\n- Second task\n  - first step\n#end\n\n")
+		b.WriteString("When you revise a plan, keep a task's id in front of it, like \"- [task-abc123] First task\", so the same task is edited instead of added twice.\n")
+	}
 	b.WriteString("Nothing executes until he approves. He answers in this thread; when he asks for a change, send the whole plan again the same way and it replaces the last one. If he edits a task himself, his version wins.\n")
 	b.WriteString("\nAnswer in this project's own thread, not the room:\n")
 	b.WriteString("  POST /api/app/projects/" + projectID(proj) + "/messages with {\"from\":\"" + manager + "\",\"to\":\"human\",\"text\":\"...\"} and your x-exedra-key.\n")
@@ -1406,6 +1459,10 @@ func (r *Room) runWatchdog() {
 func (r *Room) nudgeRun(snap *projectRun) {
 	key := runKey(snap.User, snap.Project)
 	now := nowRFC()
+	seed := []runTask(nil)
+	if snap.Status == "planning" {
+		seed = r.seedPlanTasks(snap.User, snap.Project)
+	}
 	r.mu.Lock()
 	run := r.runsLocked()[key]
 	if run == nil || run.Nudged || run.Awaiting != snap.Awaiting || run.Status != snap.Status {
@@ -1415,6 +1472,17 @@ func (r *Room) nudgeRun(snap *projectRun) {
 	quietFor := ""
 	if since, err := time.Parse(time.RFC3339, run.Since); err == nil {
 		quietFor = time.Since(since).Round(time.Minute).String()
+	}
+	if run.Status == "planning" && len(run.Tasks) == 0 && len(seed) > 0 {
+		// he already has a list: the plan starts from it, and the manager is
+		// asked to revise it rather than write from nothing
+		run.Tasks = seed
+		run.UpdatedAt = now
+		to, manager, worker := run.Awaiting, run.Manager, run.Worker
+		r.saveRunsLocked()
+		r.mu.Unlock()
+		r.postRun(snap.User, snap.Project, to, planningKickoff(r.app.projectFor(snap.User, snap.Project), manager, worker, seed))
+		return
 	}
 	run.Nudged = true
 	run.Action = "waiting on " + run.Awaiting + ": " + run.AwaitingFor
