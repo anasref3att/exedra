@@ -397,6 +397,43 @@ func (r *Room) purgeMessages(name string) (int, error) {
 	return gone, nil
 }
 
+// purgeMessagesOf takes every message from or to one agent out of the room,
+// but only the ones that belong to the account that agent sits on: the same
+// name on another account is a different agent and keeps its own words.
+func (r *Room) purgeMessagesOf(owner, name string) (int, error) {
+	name = strings.TrimSpace(name)
+	owner = strings.TrimSpace(owner)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	keep := make([]Message, 0, len(r.msgs))
+	gone := 0
+	for _, m := range r.msgs {
+		if owner != "" && m.UserID != owner {
+			keep = append(keep, m)
+			continue
+		}
+		if strings.EqualFold(m.From, name) || strings.EqualFold(m.To, name) {
+			gone++
+			continue
+		}
+		keep = append(keep, m)
+	}
+	for k := range r.agents {
+		if strings.EqualFold(k, name) {
+			delete(r.agents, k)
+		}
+	}
+	if gone == 0 {
+		return 0, nil
+	}
+	r.msgs = keep
+	r.dropReactionsLocked(name)
+	if err := r.rewriteLogLocked(); err != nil {
+		return gone, err
+	}
+	return gone, nil
+}
+
 // rewriteLogLocked writes the messages that are left over the log file, so a
 // restart does not bring back what was taken out. r.mu must be held.
 func (r *Room) rewriteLogLocked() error {
