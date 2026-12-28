@@ -296,7 +296,11 @@ func (r *Room) setAwaiting(userID, project, agent, forWhat, action string) {
 
 // postRun is one line from the relay into a project's own thread.
 func (r *Room) postRun(userID, project, to, text string) Message {
-	return r.sendOnce("", Message{From: "relay", To: to, Kind: "message", Text: text, UserID: userID, Project: project})
+	m := r.sendOnce("", Message{From: "relay", To: to, Kind: "message", Text: text, UserID: userID, Project: project})
+	// a task handed to an agent is a ping like any other: nothing in a project
+	// thread wakes an agent by itself
+	go r.pingTask(userID, project, to, text)
+	return m
 }
 
 // projectMessages is one project's thread: its own messages, never the room's.
