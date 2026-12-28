@@ -18,6 +18,9 @@ import (
 // Each account has its own memory key, and a key opens that account's memory
 // and nothing else.
 type Account struct {
+	// ID names this one entry and nothing else: two accounts can hold the same
+	// agent name, so a name is never enough to say which one is meant.
+	ID      string `json:"id"`
 	Name    string `json:"name"`
 	Key     string `json:"key"`
 	Admin   bool   `json:"admin,omitempty"`
@@ -40,6 +43,7 @@ type Accounts struct {
 // account with a key of their own.
 func newAccounts(dir, me string) (*Accounts, error) {
 	a := &Accounts{path: filepath.Join(dir, "accounts.json"), items: map[string]*Account{}}
+	dirty := false
 	if b, err := os.ReadFile(a.path); err == nil {
 		var stored map[string]*Account
 		if err := json.Unmarshal(b, &stored); err != nil {
@@ -48,6 +52,12 @@ func newAccounts(dir, me string) (*Accounts, error) {
 		for _, acc := range stored {
 			if acc == nil || strings.TrimSpace(acc.Name) == "" {
 				continue
+			}
+			// an entry made before ids existed still gets one, so every
+			// account on the page can be named exactly
+			if strings.TrimSpace(acc.ID) == "" {
+				acc.ID = newAccountID()
+				dirty = true
 			}
 			a.items[acctKey(acc.Owner, acc.Name)] = acc
 		}
@@ -59,10 +69,11 @@ func newAccounts(dir, me string) (*Accounts, error) {
 		me = "human"
 	}
 	a.envKey = strings.TrimSpace(os.Getenv("EXEDRA_HUMAN_KEY"))
-	changed := false
+	changed := dirty
 	owner := a.findLocked(me)
 	if owner == nil {
 		owner = &Account{Name: me, Created: time.Now().UTC().Format(time.RFC3339)}
+		owner.ID = newAccountID()
 		a.items[acctKey("", me)] = owner
 		changed = true
 	}
@@ -89,6 +100,15 @@ func newAccounts(dir, me string) (*Accounts, error) {
 		}
 	}
 	return a, nil
+}
+
+// newAccountID makes the id one account entry answers to.
+func newAccountID() string {
+	b := make([]byte, 8)
+	if _, err := rand.Read(b); err != nil {
+		return "acct-" + time.Now().UTC().Format("20060102150405.000000000")
+	}
+	return "acct-" + hex.EncodeToString(b)
 }
 
 func newKey() string {
@@ -128,7 +148,7 @@ func (a *Accounts) ensureFor(owner, name string) *Account {
 		}
 		return acc
 	}
-	acc := &Account{Name: name, Key: newKey(), Owner: owner, Created: time.Now().UTC().Format(time.RFC3339)}
+	acc := &Account{ID: newAccountID(), Name: name, Key: newKey(), Owner: owner, Created: time.Now().UTC().Format(time.RFC3339)}
 	a.items[acctKey(owner, name)] = acc
 	_ = a.saveLocked()
 	return acc
@@ -258,6 +278,42 @@ func (a *Accounts) rotate(name string) (string, bool) {
 		return "", false
 	}
 	return acc.Key, true
+}
+
+// byID finds one entry by its own id, and nothing else.
+func (a *Accounts) byID(id string) (*Account, bool) {
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return nil, false
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for _, acc := range a.items {
+		if acc != nil && strings.EqualFold(acc.ID, id) {
+			return acc, true
+		}
+	}
+	return nil, false
+}
+
+// removeByID drops the one entry with this id. Nothing else on the relay is
+// touched: another account's agent of the same name keeps its own key.
+func (a *Accounts) removeByID(id string) bool {
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return false
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for k, acc := range a.items {
+		if acc == nil || acc.Admin || !strings.EqualFold(acc.ID, id) {
+			continue
+		}
+		delete(a.items, k)
+		_ = a.saveLocked()
+		return true
+	}
+	return false
 }
 
 // removeByOwner drops every key one account holds, by the account's id. This is
