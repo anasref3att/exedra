@@ -277,13 +277,32 @@ func (r *Room) ownerOfFile(a *Attachment) string {
 		return o
 	}
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	owner, from := "", ""
+	found := false
 	for _, m := range r.msgs {
 		for _, at := range m.Attachments {
 			if at.ID == a.ID {
-				return strings.TrimSpace(m.UserID)
+				owner, from, found = strings.TrimSpace(m.UserID), m.From, true
+				break
 			}
 		}
+		if found {
+			break
+		}
+	}
+	r.mu.Unlock()
+	if owner != "" {
+		return owner
+	}
+	if !found {
+		return ""
+	}
+	// the message says who sent it, so the account behind that name answers
+	if uid := r.accountForAgent(from); uid != "" {
+		return uid
+	}
+	if strings.EqualFold(from, r.me) || strings.EqualFold(from, "human") {
+		return r.ownerAccount()
 	}
 	return ""
 }
