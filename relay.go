@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"mime/multipart"
 	"net/http"
 	"net/smtp"
 	"net/url"
@@ -34,6 +35,9 @@ type Message struct {
 	// Project is the project whose own thread this message belongs to. Empty
 	// for the room. A project's work lives in its thread, never in the room.
 	Project string `json:"project,omitempty"`
+	// Attachments are the files this message carries: a photo, a voice note, a
+	// document. Each one is fetched back with the account's own key.
+	Attachments []Attachment `json:"attachments,omitempty"`
 	// UserID is the account this message belongs to. It is never sent: it is
 	// the scope every read is filtered by.
 	UserID string `json:"-"`
@@ -88,6 +92,8 @@ type Room struct {
 	memory  *Memory
 	app     *AppStore
 	accts   *Accounts
+	// the files messages carry, kept beside the room
+	files *FileStore
 	// reactions live beside the messages, in the order they were made
 	reacts     []reaction
 	reactsPath string
@@ -118,6 +124,18 @@ func newRoom(dir, me string) (*Room, error) {
 		return nil, err
 	}
 	r.accts = accts
+	files, err := newFileStore(dir)
+	if err != nil {
+		return nil, err
+	}
+	r.files = files
+	go func() {
+		// a timer, not traffic: a quiet relay still lets a day-old file go
+		for {
+			time.Sleep(10 * time.Minute)
+			r.files.sweep()
+		}
+	}()
 	if f, err := os.Open(r.logPath); err == nil {
 		sc := bufio.NewScanner(f)
 		sc.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
@@ -509,6 +527,7 @@ func (r *Room) serve(addr string) error {
 	mux.HandleFunc("/api/state", r.handleState)
 	mux.HandleFunc("/api/stream", r.handleStream)
 	mux.HandleFunc("/api/messages", r.handleMessages)
+	mux.HandleFunc("/api/files/", r.handleFile)
 	mux.HandleFunc("/api/messages/", r.handleMessageDelete)
 	mux.HandleFunc("/api/reactions", r.handleReactions)
 	mux.HandleFunc("/api/join", r.handleJoin)
@@ -1297,6 +1316,9 @@ func (r *Room) handleDeleteAccount(w http.ResponseWriter, req *http.Request) {
 		log.Printf("exedra: rewriting the log after removing an account: %v", err)
 	}
 	keys := r.accts.removeByOwner(acct.ID)
+	if r.files != nil {
+		removed["files"] = r.files.removeByOwner(acct.ID)
+	}
 	// the records the account wrote live in the memory store, not in the
 	// database: an account that is gone takes its records with it
 	if n, err := r.memory.deleteByUser(acct.ID); err != nil {
@@ -1491,6 +1513,10 @@ func (r *Room) handleInbox(w http.ResponseWriter, req *http.Request) {
 		out[i].Reactions = r.reactionsLocked(out[i].ID)
 	}
 	r.mu.Unlock()
+	// a file's URL is relative on the wire the page reads; an agent gets the
+	// full one, so a curl call is the whole of it
+	r.markExpired(out)
+	absoluteFiles(out, originOf(req))
 	next := after
 	if len(out) > 0 {
 		next = out[len(out)-1].ID
@@ -1534,6 +1560,7 @@ func (r *Room) handleState(w http.ResponseWriter, req *http.Request) {
 	if len(msgs) > 0 {
 		next = msgs[len(msgs)-1].ID
 	}
+	r.markExpired(msgs)
 	writeJSON(w, 200, stateReply{Me: r.me, Messages: msgs, Count: r.messageCountFor(acct.ID), Agents: r.agentsFor(acct.ID), Next: next})
 }
 
@@ -1750,7 +1777,31 @@ func (r *Room) postMessage(w http.ResponseWriter, req *http.Request, project str
 		return
 	}
 	var sr sendRequest
-	if err := json.NewDecoder(http.MaxBytesReader(w, req.Body, 1<<20)).Decode(&sr); err != nil {
+	var uploads []*multipart.FileHeader
+	ct := strings.ToLower(req.Header.Get("Content-Type"))
+	if strings.HasPrefix(ct, "multipart/form-data") {
+		// a message with files: the body is capped before anything is read, so
+		// an oversized upload is refused rather than half-kept
+		req.Body = http.MaxBytesReader(w, req.Body, maxMessageBytes+(2<<20))
+		if err := req.ParseMultipartForm(8 << 20); err != nil {
+			writeJSON(w, 413, map[string]any{"error": "that message is over the " + mb(maxMessageBytes) + " a message can carry, files and all"})
+			return
+		}
+		if req.MultipartForm != nil {
+			uploads = req.MultipartForm.File["files"]
+			if len(uploads) == 0 {
+				uploads = req.MultipartForm.File["file"]
+			}
+		}
+		sr.From = req.FormValue("from")
+		sr.To = req.FormValue("to")
+		sr.Text = req.FormValue("text")
+		sr.Kind = req.FormValue("kind")
+		sr.OpKey = req.FormValue("op_key")
+		if v, err := strconv.ParseInt(strings.TrimSpace(req.FormValue("reply_to")), 10, 64); err == nil {
+			sr.ReplyTo = v
+		}
+	} else if err := json.NewDecoder(http.MaxBytesReader(w, req.Body, 1<<20)).Decode(&sr); err != nil {
 		http.Error(w, "bad json", http.StatusBadRequest)
 		return
 	}
@@ -1768,7 +1819,7 @@ func (r *Room) postMessage(w http.ResponseWriter, req *http.Request, project str
 	}
 	// A post speaks as somebody, and that somebody has to prove it: the person
 	// signed into the account, or one of its agents with its own key.
-	if sr.Text == "" {
+	if sr.Text == "" && len(uploads) == 0 {
 		http.Error(w, "text is required", http.StatusBadRequest)
 		return
 	}
@@ -1817,6 +1868,23 @@ func (r *Room) postMessage(w http.ResponseWriter, req *http.Request, project str
 		http.Error(w, "that message is too long (64k)", http.StatusRequestEntityTooLarge)
 		return
 	}
+	// the files come with limits, and a refusal says which one was hit
+	if len(uploads) > maxFilesPerMessage {
+		writeJSON(w, 400, map[string]any{"error": "a message carries " + strconv.Itoa(maxFilesPerMessage) + " files at most, and this one has " + strconv.Itoa(len(uploads))})
+		return
+	}
+	var total int64
+	for _, fh := range uploads {
+		if fh.Size > maxFileBytes {
+			writeJSON(w, 413, map[string]any{"error": fh.Filename + " is " + mb(fh.Size) + ", over the " + mb(maxFileBytes) + " a single file can be"})
+			return
+		}
+		total += fh.Size
+	}
+	if total > maxMessageBytes {
+		writeJSON(w, 413, map[string]any{"error": "the files in one message add up to " + mb(total) + ", over the " + mb(maxMessageBytes) + " a message can carry"})
+		return
+	}
 	switch sr.Kind {
 	case "", "message", "question", "answer":
 	default:
@@ -1831,7 +1899,27 @@ func (r *Room) postMessage(w http.ResponseWriter, req *http.Request, project str
 		writeJSON(w, 404, map[string]any{"error": "no project called " + project + " in this account"})
 		return
 	}
-	m := r.sendOnce(strings.TrimSpace(sr.OpKey), Message{From: sr.From, To: sr.To, Kind: sr.Kind, Text: sr.Text, ReplyTo: sr.ReplyTo, UserID: acct.ID, Project: project})
+	var attached []Attachment
+	for _, fh := range uploads {
+		src, err := fh.Open()
+		if err != nil {
+			writeJSON(w, 500, map[string]any{"error": "that file could not be read: " + err.Error()})
+			return
+		}
+		a, err := r.files.add(acct.ID, fh.Filename, fh.Header.Get("Content-Type"), src)
+		src.Close()
+		if err != nil {
+			writeJSON(w, 500, map[string]any{"error": "that file could not be kept: " + err.Error()})
+			return
+		}
+		attached = append(attached, *a)
+	}
+	if len(uploads) > 0 {
+		// every upload sweeps too, so the day-old files go even when nothing
+		// else is happening on the relay
+		r.files.sweep()
+	}
+	m := r.sendOnce(strings.TrimSpace(sr.OpKey), Message{From: sr.From, To: sr.To, Kind: sr.Kind, Text: sr.Text, ReplyTo: sr.ReplyTo, UserID: acct.ID, Project: project, Attachments: attached})
 	go r.checkRun(m)
 	go r.pingAgent(m)
 	writeJSON(w, 200, m)
