@@ -18,37 +18,36 @@ const nextKey = () => `pend-${Date.now().toString(36)}-${(counter += 1)}`;
  *  goes up. `add` returns the sentence that refused the set, or null. */
 export function usePending() {
   const [pending, setPending] = useState<Pending[]>([]);
+  // The check needs the current list at the moment of the call, not whatever
+  // the state updater sees later, so the list is mirrored here.
+  const list = useRef<Pending[]>([]);
+  list.current = pending;
 
   const add = useCallback((files: File[]): string | null => {
     if (!files.length) return null;
-    let refusal: string | null = null;
-    setPending((current) => {
-      refusal = refuseReason(current.map((item) => ({ size: item.file.size })), files);
-      if (refusal) return current;
-      const added = files.map((file) => ({
-        key: nextKey(),
-        file,
-        preview:
-          file.type.startsWith('image/') || file.type.startsWith('audio/') ? URL.createObjectURL(file) : null,
-      }));
-      return [...current, ...added];
-    });
-    return refusal;
+    const refusal = refuseReason(list.current.map((item) => ({ size: item.file.size })), files);
+    if (refusal) return refusal;
+    const added = files.map((file) => ({
+      key: nextKey(),
+      file,
+      preview: file.type.startsWith('image/') || file.type.startsWith('audio/') ? URL.createObjectURL(file) : null,
+    }));
+    list.current = [...list.current, ...added];
+    setPending(list.current);
+    return null;
   }, []);
 
   const remove = useCallback((key: string) => {
-    setPending((current) => {
-      const gone = current.find((item) => item.key === key);
-      if (gone?.preview) URL.revokeObjectURL(gone.preview);
-      return current.filter((item) => item.key !== key);
-    });
+    const gone = list.current.find((item) => item.key === key);
+    if (gone?.preview) URL.revokeObjectURL(gone.preview);
+    list.current = list.current.filter((item) => item.key !== key);
+    setPending(list.current);
   }, []);
 
   const clear = useCallback(() => {
-    setPending((current) => {
-      current.forEach((item) => item.preview && URL.revokeObjectURL(item.preview));
-      return [];
-    });
+    list.current.forEach((item) => item.preview && URL.revokeObjectURL(item.preview));
+    list.current = [];
+    setPending([]);
   }, []);
 
   return { pending, add, remove, clear, files: pending.map((item) => item.file) };
