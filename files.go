@@ -88,13 +88,19 @@ func newFileStore(dir string) (*FileStore, error) {
 		return nil, err
 	}
 	if b, err := os.ReadFile(s.path); err == nil {
-		var stored map[string]*Attachment
+		var stored map[string]fileRecord
 		if err := json.Unmarshal(b, &stored); err != nil {
 			return nil, err
 		}
-		for id, a := range stored {
+		for id, rec := range stored {
+			a := rec.Attachment
 			if a == nil || a.ID == "" {
 				continue
+			}
+			a.Owner = rec.Owner
+			a.Path = rec.Path
+			if a.Path == "" {
+				a.Path = filepath.Join(s.dir, a.ID, a.Name)
 			}
 			s.items[id] = a
 		}
@@ -104,8 +110,23 @@ func newFileStore(dir string) (*FileStore, error) {
 	return s, nil
 }
 
+// fileRecord is one file as it is kept on disk: what a message carries about
+// it, plus the account it belongs to, which is never sent to a reader.
+type fileRecord struct {
+	*Attachment
+	Owner string `json:"owner,omitempty"`
+	Path  string `json:"path,omitempty"`
+}
+
 func (s *FileStore) saveLocked() error {
-	b, err := json.MarshalIndent(s.items, "", " ")
+	kept := make(map[string]fileRecord, len(s.items))
+	for id, a := range s.items {
+		if a == nil {
+			continue
+		}
+		kept[id] = fileRecord{Attachment: a, Owner: a.Owner, Path: a.Path}
+	}
+	b, err := json.MarshalIndent(kept, "", " ")
 	if err != nil {
 		return err
 	}
@@ -245,6 +266,28 @@ func (s *FileStore) sweep() int {
 // handleFile serves one file back to the account it belongs to, and to nobody
 // else. The page reaches it with its session; an agent with its own key.
 
+// ownerOfFile is the account a file belongs to: the one kept beside it, or,
+// for a file written before that was kept, the account whose message carries
+// it.
+func (r *Room) ownerOfFile(a *Attachment) string {
+	if a == nil {
+		return ""
+	}
+	if o := strings.TrimSpace(a.Owner); o != "" {
+		return o
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, m := range r.msgs {
+		for _, at := range m.Attachments {
+			if at.ID == a.ID {
+				return strings.TrimSpace(m.UserID)
+			}
+		}
+	}
+	return ""
+}
+
 // accountUser is the person whose account a key entry belongs to, so two agents
 // on one account resolve to the same scope. An entry with no owner is its own
 // scope.
@@ -313,7 +356,7 @@ func (r *Room) handleFile(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	a, ok := r.files.get(id)
-	if !ok || !r.sameFileAccount(a.Owner, acct) {
+	if !ok || !r.sameFileAccount(r.ownerOfFile(a), acct) {
 		// another account's file answers the same way a file that does not
 		// exist does: a refusal never says what is there
 		readRefused(w)
