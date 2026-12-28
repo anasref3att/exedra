@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Icon, Label } from '../ui/kit';
+import { AttachmentList, AttachControls, PendingStrip, usePending } from './Attach';
 import { clockTime, timeAgo, tintFor } from '../lib/util';
 import type { Project, ProposedTask, Run, RunStatus, ThreadMessage } from '../lib/types';
 
@@ -47,14 +48,16 @@ export function RunPanel({
   onAccept: () => void;
   onStop: () => void;
   onRefresh: () => void;
-  onSay: (text: string) => Promise<boolean>;
+  onSay: (text: string, files?: File[]) => Promise<boolean>;
   sending: boolean;
 }) {
   const status = run.status;
   const proposal = proposalOf(run);
   const log = run.log || [];
   const [edits, setEdits] = useState<Record<string, string>>({});
+  const [localNote, setLocalNote] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
+  const attach = usePending();
   const composer = useRef<HTMLInputElement | null>(null);
   const logBox = useRef<HTMLDivElement | null>(null);
 
@@ -90,9 +93,17 @@ export function RunPanel({
 
   const say = async () => {
     const text = draft.trim();
-    if (!text) return;
-    const ok = await onSay(text);
-    if (ok) setDraft('');
+    if (!text && !attach.pending.length) return;
+    const ok = await onSay(text, attach.files);
+    if (ok) {
+      setDraft('');
+      attach.clear();
+    }
+  };
+
+  const takeFiles = (files: File[]) => {
+    const refusal = attach.add(files);
+    if (refusal) setLocalNote(refusal);
   };
 
   return (
@@ -283,11 +294,21 @@ export function RunPanel({
                 <div className="mt-0.5 text-[12px] leading-relaxed text-[var(--dim)]" dir="auto">
                   {message.text}
                 </div>
+                <AttachmentList attachments={message.attachments} mine={mine} />
               </div>
             );
           })}
         </div>
-        <div className="mt-2 flex items-center gap-2">
+        <PendingStrip pending={attach.pending} onRemove={attach.remove} />
+        {localNote && (
+          <p className="mb-1 text-[10.5px] leading-snug" style={{ color: 'var(--bad)' }}>
+            {localNote}
+          </p>
+        )}
+        <div className="mt-2">
+          <AttachControls onFiles={takeFiles} disabled={sending} compact />
+        </div>
+        <div className="mt-1.5 flex items-center gap-2">
           <input
             ref={composer}
             className="field !h-8 !py-1 !text-[12px]"
@@ -300,7 +321,7 @@ export function RunPanel({
             aria-label="Message the manager"
             dir="auto"
           />
-          <Button size="sm" onClick={() => void say()} disabled={!draft.trim() || sending} aria-label="Send to the manager">
+          <Button size="sm" onClick={() => void say()} disabled={(!draft.trim() && !attach.pending.length) || sending} aria-label="Send to the manager">
             <Icon name="send" size={13} />
           </Button>
         </div>
