@@ -178,10 +178,10 @@ export function useProjectThread(relayUrl: string, projectId: string, intervalMs
   }, [read, intervalMs]);
 
   const send = useCallback(
-    async (text: string) => {
+    async (text: string, files?: File[]) => {
       setSending(true);
       try {
-        await postProjectMessage(relayUrl, projectId, text);
+        await postProjectMessage(relayUrl, projectId, text, files);
         await read();
         return true;
       } catch (failure) {
