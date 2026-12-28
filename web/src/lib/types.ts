@@ -174,6 +174,7 @@ export interface Run {
   proposedTasks?: ProposedTask[];
   tasks?: ProposedTask[];
   review?: { summary?: string; note?: string } | null;
+  progress?: { done?: number; total?: number };
   reason?: string;
 }
 
