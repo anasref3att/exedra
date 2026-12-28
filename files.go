@@ -253,16 +253,23 @@ func (r *Room) accountUser(id string) string {
 	if id == "" || r.accts == nil {
 		return id
 	}
-	if a, ok := r.accts.byID(id); ok {
-		if o := strings.TrimSpace(a.Owner); o != "" {
-			return o
-		}
-		// the entry the person's own key lives under carries no owner of its
-		// own: it belongs to the account that runs the relay
-		if a.Admin || strings.EqualFold(a.Name, r.me) {
-			if owner := r.ownerAccount(); owner != "" {
-				return owner
-			}
+	a, ok := r.accts.byID(id)
+	if !ok {
+		return id
+	}
+	if o := strings.TrimSpace(a.Owner); o != "" {
+		return o
+	}
+	// an entry made before keys carried their account is found by the roster
+	// row of the agent it names
+	if uid := r.accountForAgent(a.Name); uid != "" {
+		return uid
+	}
+	// the entry the person's own key lives under belongs to the account that
+	// runs the relay
+	if a.Admin || strings.EqualFold(a.Name, r.me) {
+		if owner := r.ownerAccount(); owner != "" {
+			return owner
 		}
 	}
 	return id
