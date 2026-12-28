@@ -158,13 +158,52 @@ function reducer(state: AppState, action: Action): AppState {
   }
 }
 
+/** The relay's project collection is looser than the page: a project can
+ *  arrive with no name, no goal, no due date and no tasks, and its tasks can be
+ *  bare strings. Everything that reads a project goes through this first, so a
+ *  card never meets a field that is not there. */
+function cleanTask(raw: unknown, index: number): Task {
+  const source = (raw && typeof raw === 'object' ? raw : {}) as Partial<Task> & { title?: unknown };
+  const title = typeof raw === 'string' ? raw : typeof source.title === 'string' ? source.title : '';
+  return {
+    id: typeof source.id === 'string' && source.id ? source.id : `task-relay-${index}`,
+    title: title.trim() || 'Untitled task',
+    agentId: typeof source.agentId === 'string' && source.agentId ? source.agentId : 'any',
+    done: !!source.done,
+    completedAt: typeof source.completedAt === 'string' ? source.completedAt : null,
+    note: typeof source.note === 'string' ? source.note : '',
+  };
+}
+
+export function cleanProjects(raw: unknown): Project[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.map((entry, index) => {
+    const project = (entry && typeof entry === 'object' ? entry : {}) as Partial<Project>;
+    const tasks = Array.isArray(project.tasks) ? project.tasks.map(cleanTask) : [];
+    return {
+      id: typeof project.id === 'string' && project.id ? project.id : `prj-relay-${index}`,
+      name: typeof project.name === 'string' && project.name.trim() ? project.name : 'Untitled project',
+      goal: typeof project.goal === 'string' ? project.goal : '',
+      owner: typeof project.owner === 'string' ? project.owner : '',
+      due: typeof project.due === 'string' ? project.due : '',
+      createdAt: typeof project.createdAt === 'string' ? project.createdAt : '',
+      tasks,
+    };
+  });
+}
+
 function readCache(): AppState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return EMPTY;
     const parsed = JSON.parse(raw) as Partial<AppState>;
     if (!parsed || typeof parsed !== 'object') return EMPTY;
-    return { ...EMPTY, ...parsed, settings: { ...EMPTY.settings, ...(parsed.settings || {}) } } as AppState;
+    return {
+      ...EMPTY,
+      ...parsed,
+      projects: cleanProjects(parsed.projects),
+      settings: { ...EMPTY.settings, ...(parsed.settings || {}) },
+    } as AppState;
   } catch {
     return EMPTY;
   }
@@ -286,7 +325,7 @@ export function AppStore({ children }: { children: ReactNode }) {
         const next: AppState = {
           agents: doc.agents,
           memories: doc.memories,
-          projects: doc.projects,
+          projects: cleanProjects(doc.projects),
           threads: doc.threads,
           workflows: doc.workflows,
           settings: { ...latest.current.settings, ...(doc.settings || {}), relayUrl },
@@ -560,7 +599,7 @@ export function AppStore({ children }: { children: ReactNode }) {
             const next: AppState = {
               agents: doc.agents,
               memories: doc.memories,
-              projects: doc.projects,
+              projects: cleanProjects(doc.projects),
               threads: doc.threads,
               workflows: doc.workflows,
               settings: { ...latest.current.settings, ...(doc.settings || {}) },
