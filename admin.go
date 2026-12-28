@@ -54,6 +54,7 @@ func (r *Room) handleAccounts(w http.ResponseWriter, req *http.Request) {
 	for _, acc := range r.accts.list() {
 		key := strings.ToLower(acc.Name)
 		out = append(out, map[string]any{
+			"id":       acc.ID,
 			"name":     acc.Name,
 			"admin":    acc.Admin,
 			"key":      acc.Key,
@@ -99,10 +100,14 @@ func (r *Room) handleAccount(w http.ResponseWriter, req *http.Request) {
 		fmt.Fprint(w, r.promptForAgent(acc, originOf(req)))
 	case name == "id" && tail != "" && req.Method == http.MethodDelete:
 		// by id, always: a name can belong to more than one account
-		writeJSON(w, 200, r.purgeAccount(tail))
+		writeJSON(w, 200, r.purgeAccountByID(tail))
+	case name == "id":
+		writeJSON(w, 400, map[string]any{
+			"error": "give the account id: DELETE /api/accounts/id/<id>, the id /api/accounts gives for each account.",
+		})
 	case (tail == "" || tail == "/") && req.Method == http.MethodDelete:
 		writeJSON(w, 410, map[string]any{
-			"error": "purge by id: DELETE /api/accounts/id/<user id>. A name can belong to more than one account, so a name never deletes anything.",
+			"error": "purge by id: DELETE /api/accounts/id/<id>. A name can belong to more than one account, so a name never deletes anything. /api/accounts gives each account its id.",
 		})
 	default:
 		http.Error(w, "POST /api/accounts/<name>/key or DELETE /api/accounts/<name>", http.StatusMethodNotAllowed)
@@ -210,6 +215,57 @@ func (r *Room) handleAgent(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	writeJSON(w, 200, r.purge(name))
+}
+
+// purgeAccountByID takes exactly one account entry off the relay: the key of
+// that id, the agent row it named, the messages it sent or was sent, and the
+// memory it kept. Another account's agent of the same name is a different
+// entry with its own id, and is left alone.
+func (r *Room) purgeAccountByID(id string) map[string]any {
+	id = strings.TrimSpace(id)
+	out := map[string]any{"id": id}
+	if id == "" {
+		out["error"] = "give the account id"
+		return out
+	}
+	acc, ok := r.accts.byID(id)
+	if !ok {
+		out["error"] = "no account with that id"
+		return out
+	}
+	out["name"] = acc.Name
+	if acc.Admin || strings.EqualFold(acc.Name, r.me) {
+		out["error"] = "an account that runs the room cannot be removed"
+		return out
+	}
+	owner, name := acc.Owner, acc.Name
+	messages, err := r.purgeMessagesOf(owner, name)
+	if err != nil {
+		out["error"] = "the messages could not be rewritten: " + err.Error()
+		return out
+	}
+	out["messages"] = messages
+	if r.memory != nil {
+		if n, err := r.memory.deleteByOwner(name, owner); err != nil {
+			out["error"] = "the memory could not be rewritten: " + err.Error()
+		} else {
+			out["records"] = n
+		}
+	}
+	if r.db != nil && owner != "" {
+		res, err := r.db.Exec(`DELETE FROM agents WHERE user_id = ? AND name = ? COLLATE NOCASE`, owner, name)
+		if err != nil {
+			out["error"] = err.Error()
+		} else if n, e := res.RowsAffected(); e == nil {
+			out["roster"] = int(n)
+		}
+	}
+	if !r.accts.removeByID(id) {
+		out["error"] = "the key could not be removed"
+		return out
+	}
+	out["removed"] = true
+	return out
 }
 
 // purge takes an account off the line: its messages, its memory and its key.
