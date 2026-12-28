@@ -108,6 +108,7 @@ function TaskRow({
   const agent = state.agents.find((candidate) => candidate.id === task.agentId) || relayAgents.find((candidate) => candidate.name === task.agentId);
   const tint = (agent && 'color' in agent && agent.color && tintFor(agent.name)) || 'var(--accent)';
   const working = !!workingAgent && workingAgent !== '';
+  const role = task.agentId && task.agentId === project.leader ? 'leader' : task.agentId && task.agentId === project.worker ? 'worker' : '';
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(task.title);
   const direction = directionOf(task.title);
@@ -197,6 +198,11 @@ function TaskRow({
           className="flex shrink-0 items-center gap-1"
           style={direction === 'rtl' ? { marginRight: 'auto' } : undefined}
         >
+          {role && (
+            <span className="mono shrink-0 text-[9.5px] uppercase tracking-wide text-[var(--faint)]" aria-label={`Owned by the ${role}`}>
+              {role}
+            </span>
+          )}
           <select
             value={task.agentId}
             onChange={(event) => actions.updateTask(project.id, task.id, { agentId: event.target.value })}
@@ -249,12 +255,23 @@ function ProjectCard({
   const run = useRun(state.settings.relayUrl, project.id, onRefreshDoc);
   const thread = useProjectThread(state.settings.relayUrl, project.id);
   const [draft, setDraft] = useState('');
-  const [owner, setOwner] = useState(OWNER_ANY);
+  const [owner, setOwner] = useState(project.worker || OWNER_ANY);
   const [confirming, setConfirming] = useState(false);
 
   const done = project.tasks.filter((task) => task.done).length;
   const percent = project.tasks.length ? (done / project.tasks.length) * 100 : 0;
   const lead = state.agents.find((agent) => agent.id === project.owner);
+  const team = useMemo(() => {
+    const names: string[] = [];
+    relayAgents.forEach((agent) => agent.name && !names.includes(agent.name) && names.push(agent.name));
+    state.agents.forEach((agent) => agent.name && !names.includes(agent.name) && names.push(agent.name));
+    return names;
+  }, [relayAgents, state.agents]);
+
+  // A new task goes to the project's worker unless someone picks otherwise.
+  useEffect(() => {
+    setOwner((current) => (current === OWNER_ANY && project.worker ? project.worker : current));
+  }, [project.worker]);
   const status = run.run?.status;
   const live = status === 'planning' || status === 'running';
 
@@ -275,8 +292,8 @@ function ProjectCard({
   const start = () => {
     const online = relayAgents.filter((agent) => agent.online).map((agent) => agent.name);
     const everyone = relayAgents.map((agent) => agent.name);
-    const manager = online[0] || everyone[0] || '';
-    const worker = online[1] || online[0] || everyone[1] || everyone[0] || '';
+    const manager = project.leader || online[0] || everyone[0] || '';
+    const worker = project.worker || online[1] || online[0] || everyone[1] || everyone[0] || '';
     if (!manager || !worker) {
       actions.toast('A run needs two agents', 'Add a manager and a worker on the roster first.', 'amber');
       return;
@@ -310,8 +327,35 @@ function ProjectCard({
             <p className="mt-1 max-w-[560px] text-[12px] leading-relaxed text-[var(--dim)]" dir="auto">
               {project.goal}
             </p>
+            <div
+              className="mt-2.5 grid gap-2.5 rounded-[10px] border p-2.5 sm:grid-cols-2"
+              style={{ borderColor: 'var(--line)', background: 'var(--bg)' }}
+            >
+              {([
+                ['leader', 'Leader', 'Splits the work, sets the tasks and reviews before anything is delivered.'],
+                ['worker', 'Worker', 'Executes the tasks and reports the result.'],
+              ] as const).map(([field, label, duty]) => (
+                <div key={field} className="min-w-0">
+                  <Label>{label}</Label>
+                  <select
+                    className="field mt-1 !py-1 !text-[12px]"
+                    value={project[field] || ''}
+                    onChange={(event) => actions.updateProject(project.id, { [field]: event.target.value || null })}
+                    aria-label={`Project ${field}`}
+                  >
+                    <option value="">unassigned</option>
+                    {team.map((name) => (
+                      <option value={name} key={name}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="mt-1 text-[10.5px] leading-snug text-[var(--faint)]">{duty}</p>
+                </div>
+              ))}
+            </div>
             <div className="mt-2 flex flex-wrap items-center gap-3 text-[10.5px] text-[var(--faint)]">
-              {lead && (
+              {lead && !project.leader && (
                 <span className="flex items-center gap-1.5">
                   <Avatar agent={lead} size={15} /> {lead.name} leads
                 </span>
@@ -321,7 +365,9 @@ function ProjectCard({
                   due {dueLabel(project.due)}
                 </span>
               )}
-              <span className="mono">{project.tasks.length} tasks</span>
+              <span className="mono">
+                {project.tasks.length} {project.tasks.length === 1 ? 'task' : 'tasks'}
+              </span>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
