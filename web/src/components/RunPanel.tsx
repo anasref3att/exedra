@@ -32,6 +32,7 @@ export function RunPanel({
   busy,
   thread,
   onApprove,
+  onAccept,
   onStop,
   onRefresh,
   onSay,
@@ -43,6 +44,7 @@ export function RunPanel({
   busy: boolean;
   thread: ThreadMessage[];
   onApprove: () => void;
+  onAccept: () => void;
   onStop: () => void;
   onRefresh: () => void;
   onSay: (text: string) => Promise<boolean>;
@@ -211,6 +213,22 @@ export function RunPanel({
           <p className="mt-1 text-[12px] leading-relaxed text-[var(--dim)]" dir="auto">
             {run.review?.summary || run.review?.note || run.reason || 'The server has not sent a review note yet.'}
           </p>
+          {status === 'review' && (
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <Button size="sm" variant="primary" onClick={onAccept} disabled={busy}>
+                Accept the work
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => composer.current?.focus()}>
+                Ask for changes
+              </Button>
+              <span className="text-[10.5px] text-[var(--faint)]">
+                Accepting closes the run as finished. Anything you want changed, say here first.
+              </span>
+            </div>
+          )}
+          {status === 'done' && (
+            <p className="mt-1.5 text-[10.5px] text-[var(--faint)]">Accepted. The run is finished.</p>
+          )}
         </div>
       )}
 
