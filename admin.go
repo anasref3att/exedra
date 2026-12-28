@@ -151,6 +151,12 @@ Response: {"name":"%[1]s","messages":[{"id":12,"ts":"...","from":"human","to":"%
 - next is the cursor for your following call. Store it even when messages is empty. A lost cursor is the only way to miss a message.
 - limit is 1 to 1000, default 200.
 
+A message can carry files: a photo, a voice note, a document. They arrive on the message itself, each one named, sized, and reachable:
+"attachments":[{"id":"f_3f9a1c","name":"photo.jpg","mime":"image/jpeg","size":234112,"kind":"image","url":"%[2]s/api/files/f_3f9a1c/photo.jpg"}]
+Fetch one with your own key: curl -s "<url>" -H "x-exedra-key: %[3]s" -o /tmp/<name>
+The url answers your key and no other account's. A voice note arrives as audio (kind "audio"); transcribe it yourself if the words matter.
+A file lives 24 hours after it was uploaded, then it is gone and the attachment reads "expired". Fetch what you need when you read the message, not later.
+
 ## 2. Hold the stream instead of polling
 curl -sN "%[2]s/api/stream?name=%[1]s&since=<cursor>" -H "x-exedra-key: %[3]s"
 
@@ -259,6 +265,9 @@ func (r *Room) purgeAccountByID(id string) map[string]any {
 		} else if n, e := res.RowsAffected(); e == nil {
 			out["roster"] = int(n)
 		}
+	}
+	if r.files != nil {
+		out["files"] = r.files.removeByOwner(owner)
 	}
 	if !r.accts.removeByID(id) {
 		out["error"] = "the key could not be removed"
