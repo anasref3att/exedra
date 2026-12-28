@@ -65,6 +65,10 @@ type projectRun struct {
 	Since       string `json:"awaitingSince,omitempty"`
 	Nudged      bool   `json:"nudged,omitempty"`
 	PlanVersion int    `json:"planVersion,omitempty"`
+	// SinceReview counts the tasks finished since the manager last looked at
+	// the work. She revises every third one, so the run hands her a batch
+	// instead of every single task.
+	SinceReview int `json:"sinceReview,omitempty"`
 	// Stamp names this run and no other. Every task the relay writes for it
 	// carries the stamp, so a title match can never bind to an older run's
 	// task, and a new run never inherits one.
@@ -77,6 +81,10 @@ type projectRun struct {
 }
 
 func runKey(userID, project string) string { return userID + "|" + project }
+
+// reviewEvery is how many finished tasks the manager looks at before the run
+// moves on: she revises every third one, and the whole run at the end.
+const reviewEvery = 3
 
 func runQuietWindow() time.Duration {
 	if v := strings.TrimSpace(os.Getenv("EXEDRA_RUN_QUIET_SECONDS")); v != "" {
@@ -493,7 +501,7 @@ func (r *Room) approveRun(w http.ResponseWriter, req *http.Request, userID, proj
 
 	r.mirrorPlan(userID, project, &plan)
 	if first != nil {
-		r.dispatchTask(userID, project, first)
+		r.dispatchTask(userID, project, first, "")
 	}
 	writeJSON(w, 200, r.runView(userID, project))
 }
@@ -585,7 +593,7 @@ func firstRunTask(run *projectRun) *runTask {
 // dispatchTask hands one task to the worker, with its steps in order. The
 // manager wrote the plan and reviews the result; it does not walk the task, so
 // the run never reads as the manager working on it.
-func (r *Room) dispatchTask(userID, project string, task *runTask) {
+func (r *Room) dispatchTask(userID, project string, task *runTask, notes string) {
 	proj := r.app.projectFor(userID, project)
 	r.mu.Lock()
 	run := r.runsLocked()[runKey(userID, project)]
@@ -606,7 +614,7 @@ func (r *Room) dispatchTask(userID, project string, task *runTask) {
 	run.Log = appendRunLog(run.Log, runLogEntry{At: run.Since, From: "relay", To: worker, TaskID: task.ID, Text: "dispatch: " + task.Title})
 	r.saveRunsLocked()
 	r.mu.Unlock()
-	r.postRun(userID, project, worker, dispatchTaskText(proj, task, manager, worker))
+	r.postRun(userID, project, worker, dispatchTaskText(proj, task, manager, worker, notes))
 	// the manager hears about it as planning, and comes back for the review
 	r.postRun(userID, project, manager, "Planning: task "+task.ID+" (\""+task.Title+"\") is with "+worker+" now. Nothing for you to run; review it when "+worker+" reports it done.")
 }
@@ -670,9 +678,12 @@ func planningKickoff(proj map[string]any, manager, worker string, seeded []runTa
 }
 
 // dispatchTaskText is the task, its steps, and the two markers that end it.
-func dispatchTaskText(proj map[string]any, task *runTask, manager, worker string) string {
+func dispatchTaskText(proj map[string]any, task *runTask, manager, worker, notes string) string {
 	var b strings.Builder
 	b.WriteString(worker + ", task " + task.ID + " is yours: \"" + task.Title + "\". " + manager + " wrote the plan and reviews the result.\n\n")
+	if strings.TrimSpace(notes) != "" {
+		b.WriteString("She sent it back with these notes:\n\n" + strings.TrimSpace(notes) + "\n\n")
+	}
 	if len(task.Subs) > 0 {
 		b.WriteString("Its steps, in order:\n")
 		for i, s := range task.Subs {
@@ -751,6 +762,18 @@ func (r *Room) noteAndAdvance(m Message) {
 		}
 		return
 	}
+	// the manager's two answers to a batch: close it and the run moves on, or
+	// send it back and the worker takes the task again with her notes
+	if strings.EqualFold(m.From, manager) {
+		if hasMarker(m.Text, "#task-"+task+" closed") {
+			r.closeBatch(m.UserID, m.Project, task, m.From)
+			return
+		}
+		if hasMarker(m.Text, "#task-"+task+" revise") {
+			r.sendBack(m.UserID, m.Project, task, reasonAfter(m.Text, "#task-"+task+" revise"), m.From)
+			return
+		}
+	}
 	done := "#task-" + task + " done"
 	blocked := "#task-" + task + " blocked"
 	if strings.EqualFold(m.From, worker) || strings.EqualFold(m.From, manager) {
@@ -779,6 +802,96 @@ func (r *Room) noteAndAdvance(m Message) {
 		}
 		r.setAwaiting(m.UserID, m.Project, manager, "handing task "+task+" to "+worker, "handing \""+r.taskTitle(m.UserID, m.Project, task)+"\" to "+worker)
 	}
+}
+
+// closeBatch is the manager closing the work she looked at: the count starts
+// again, the run moves to the next task, and the last close hands the run to
+// him for review.
+func (r *Room) closeBatch(userID, project, task, by string) {
+	key := runKey(userID, project)
+	now := nowRFC()
+	r.mu.Lock()
+	run := r.runsLocked()[key]
+	if run == nil || run.Status != "running" {
+		r.mu.Unlock()
+		return
+	}
+	run.Log = appendRunLog(run.Log, runLogEntry{At: now, From: by, To: "relay", TaskID: task, Text: "closed"})
+	run.SinceReview = 0
+	next := firstRunTask(run)
+	var snapshot projectRun
+	if next == nil {
+		run.Status = "review"
+		run.Task = ""
+		run.Agent = ""
+		run.Action = "review: every task is done, waiting for you"
+		run.Awaiting = r.me
+		run.AwaitingFor = "your review of the run"
+		run.Since = now
+		run.Nudged = true
+	} else {
+		run.Task = next.ID
+		run.Title = next.Title
+	}
+	snapshot = *run
+	snapshot.Tasks = append([]runTask(nil), run.Tasks...)
+	r.saveRunsLocked()
+	manager := run.Manager
+	status := run.Status
+	r.mu.Unlock()
+
+	r.mirrorPlan(userID, project, &snapshot)
+	name := projectName(r.app.projectFor(userID, project))
+	if status == "review" {
+		r.postRun(userID, project, r.me, "The run on \""+name+"\" is in review: every task is ticked and "+manager+" has closed her last look. Accept it, or tell "+manager+" what to change.")
+		return
+	}
+	if next != nil {
+		r.dispatchTask(userID, project, next, "")
+	}
+}
+
+// sendBack is the manager sending the work back: the task opens again, the
+// worker gets it with her notes, and the count starts over.
+func (r *Room) sendBack(userID, project, task, notes, by string) {
+	key := runKey(userID, project)
+	now := nowRFC()
+	r.mu.Lock()
+	run := r.runsLocked()[key]
+	if run == nil || run.Status != "running" {
+		r.mu.Unlock()
+		return
+	}
+	var target runTask
+	found := false
+	for i := range run.Tasks {
+		if run.Tasks[i].ID != task {
+			continue
+		}
+		run.Tasks[i].Done = false
+		for j := range run.Tasks[i].Subs {
+			run.Tasks[i].Subs[j].Done = false
+		}
+		target = run.Tasks[i]
+		found = true
+		break
+	}
+	if !found {
+		r.mu.Unlock()
+		return
+	}
+	run.SinceReview = 0
+	run.Task = target.ID
+	run.Title = target.Title
+	run.Log = appendRunLog(run.Log, runLogEntry{At: now, From: by, To: run.Worker, TaskID: task, Text: "sent back: " + clip(notes, 300)})
+	var snapshot projectRun
+	snapshot = *run
+	snapshot.Tasks = append([]runTask(nil), run.Tasks...)
+	r.saveRunsLocked()
+	r.mu.Unlock()
+
+	r.mirrorPlan(userID, project, &snapshot)
+	r.dispatchTask(userID, project, &target, notes)
 }
 
 // taskTitle is the title of a task in the run's own plan.
@@ -837,8 +950,9 @@ func (r *Room) tickSub(userID, project, task string, n int) {
 	r.mirrorPlan(userID, project, &snapshot)
 }
 
-// finishTask ticks a task, then hands the next one out, or moves the run to
-// review when the plan is walked.
+// finishTask ticks a task and hands the next one out. Every third task, and
+// every last one, the work goes to the manager first: she revises the batch
+// before the run moves on, and she gives the whole run a last look at the end.
 func (r *Room) finishTask(userID, project, task, by string) {
 	key := runKey(userID, project)
 	now := nowRFC()
@@ -866,17 +980,24 @@ func (r *Room) finishTask(userID, project, task, by string) {
 		r.mu.Unlock()
 		return
 	}
+	run.SinceReview++
+	since := run.SinceReview
 	next := firstRunTask(run)
+	title := run.Title
 	var snapshot projectRun
-	if next == nil {
-		run.Status = "review"
-		run.Task = ""
-		run.Agent = ""
-		run.Action = "review: every task is done, waiting for you"
-		run.Awaiting = r.me
-		run.AwaitingFor = "your review of the run"
+	holdForManager := next == nil || since >= reviewEvery
+	if holdForManager {
+		run.Agent = run.Manager
+		run.Awaiting = run.Manager
+		run.Nudged = false
 		run.Since = now
-		run.Nudged = true // he is not nudged; the page shows it
+		if next == nil {
+			run.Action = "the whole run, for " + run.Manager + " to look over"
+			run.AwaitingFor = "her last look at the run"
+		} else {
+			run.Action = "revising the batch: " + strconv.Itoa(since) + " done since her last look"
+			run.AwaitingFor = "revising task " + task
+		}
 	} else {
 		run.Task = next.ID
 		run.Title = next.Title
@@ -884,20 +1005,22 @@ func (r *Room) finishTask(userID, project, task, by string) {
 	snapshot = *run
 	snapshot.Tasks = append([]runTask(nil), run.Tasks...)
 	r.saveRunsLocked()
-	manager := run.Manager
-	status := run.Status
+	manager, worker := run.Manager, run.Worker
 	r.mu.Unlock()
 
 	r.mirrorPlan(userID, project, &snapshot)
 	name := projectName(r.app.projectFor(userID, project))
-	if status == "review" {
-		r.postRun(userID, project, manager, "Every task in \""+name+"\" is done. The run is in review: he decides now.")
-		r.postRun(userID, project, r.me, "The run on \""+name+"\" is in review: every task is ticked. Accept it, or tell "+manager+" what to change.")
+	cycle := strconv.Itoa(since) + " of " + strconv.Itoa(reviewEvery) + " done since her last look"
+	if next == nil {
+		r.postRun(userID, project, manager, "Every task in \""+name+"\" is done. This is the last look: read the whole run, then put #task-"+task+" closed on its own line if it stands, or #task-"+task+" revise with your notes above that line and "+worker+" takes it again.")
 		return
 	}
-	if next != nil {
-		r.dispatchTask(userID, project, next)
+	if holdForManager {
+		r.postRun(userID, project, manager, cycle+": \""+title+"\" is done, and the run waits for you before the next task. Put #task-"+task+" closed on its own line to let it go on, or #task-"+task+" revise with your notes above that line and "+worker+" takes it again.")
+		return
 	}
+	r.postRun(userID, project, manager, cycle+". Task "+next.ID+" is with "+worker+" now; you get the work after the next three.")
+	r.dispatchTask(userID, project, next, "")
 }
 
 // applyPlan writes the manager's plan into the project, keeping every task he
