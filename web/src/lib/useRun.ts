@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { approveRun, fetchProjectThread, fetchRun, postProjectMessage, startRun, stopRun } from './api';
+import { acceptRun, approveRun, fetchProjectThread, fetchRun, postProjectMessage, startRun, stopRun } from './api';
 import type { Run, ThreadMessage } from './types';
 
 const LIVE_STATUSES = new Set(['planning', 'running']);
@@ -149,6 +149,7 @@ export function useRun(relayUrl: string, projectId: string, onChanged?: () => vo
       return go();
     },
     approve: () => act(() => approveRun(relayUrl, projectId)),
+    accept: () => act(() => acceptRun(relayUrl, projectId)),
     stop: () => act(() => stopRun(relayUrl, projectId)),
   };
 }
