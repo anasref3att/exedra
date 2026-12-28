@@ -52,7 +52,13 @@ export function RunPanel({
   sending: boolean;
 }) {
   const status = run.status;
-  const proposal = proposalOf(run);
+  // A project can arrive at Run with its tasks already written. Those are the
+  // plan: the panel shows them, and approving starts them. The manager's own
+  // list takes over the moment it sends one.
+  const fromProject = (project.tasks || []).map((task) => ({ id: task.id, title: task.title, owner: task.agentId }));
+  const proposed = proposalOf(run);
+  const usingProject = status === 'planning' && proposed.length === 0 && fromProject.length > 0;
+  const proposal = usingProject ? fromProject : proposed;
   const log = run.log || [];
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [localNote, setLocalNote] = useState<string | null>(null);
@@ -177,9 +183,17 @@ export function RunPanel({
             <Label>Proposed tasks</Label>
             <span className="mono text-[10px] text-[var(--faint)]">{proposal.length || 'none yet'}</span>
           </div>
+          {usingProject && (
+            <p className="mt-1 text-[10.5px] leading-snug text-[var(--faint)]">
+              These are the tasks already on the project. Approve and start runs them; the manager may still revise the
+              list from the thread.
+            </p>
+          )}
           {proposal.length === 0 ? (
             <p className="mt-1.5 text-[11.5px] leading-relaxed text-[var(--dim)]">
-              The manager has not sent a task list yet. What it proposes lands here and in the thread below.
+              {project.tasks.length === 0
+                ? 'The manager has not sent a task list yet. What it proposes lands here and in the thread below.'
+                : 'The manager has not sent its own list yet. Add the tasks on the project, or wait for it here.'}
             </p>
           ) : (
             <div className="mt-1.5 space-y-1">
