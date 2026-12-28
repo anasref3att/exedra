@@ -1237,7 +1237,11 @@ func parsePlan(text string) ([]runTask, bool) {
 		if strings.HasPrefix(t, "[") {
 			if k := strings.Index(t, "]"); k > 1 {
 				cand := strings.TrimSpace(t[1:k])
-				if strings.HasPrefix(cand, "task-") {
+				// an id is one word: "task-abc123" as the prompt writes it, or
+				// whatever id the project's own task already carries, so a plan
+				// that starts from the project's list edits it instead of
+				// adding a second copy of every task
+				if cand != "" && len(cand) <= 40 && !strings.ContainsAny(cand, " \t") {
 					id = cand
 					t = strings.TrimSpace(t[k+1:])
 				}
