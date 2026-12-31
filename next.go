@@ -21,6 +21,11 @@ var nextJS []byte
 // handleNext serves the new app on every /next route. It is one page for now;
 // the screens inside it are chosen by the path.
 func (r *Room) handleNext(w http.ResponseWriter, req *http.Request) {
+	// ?preview=1 asks for the motion preview instead of the live page.
+	if req.URL.Query().Get("preview") == "1" {
+		r.handlePreview(w, req)
+		return
+	}
 	switch {
 	case req.URL.Path == "/next.css":
 		w.Header().Set("Content-Type", "text/css; charset=utf-8")
