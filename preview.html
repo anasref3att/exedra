@@ -622,6 +622,29 @@ body:has(#room:not([hidden])) header.top { display: none; }
   .msg.sending .bub { opacity: 1; }
 }
 
+/* ==========================================================================
+   8. two behaviours, no new look: grouping, and a send that failed
+   ========================================================================== */
+
+/* grouping: same agent, same day, close in time. The disc stays in the
+   gutter so nothing shifts sideways; the name and time go, the gap closes. */
+.msg.grp { margin-top: 2px; }
+.msg.grp .av { visibility: hidden; }
+.msg.grp .head { display: none; }
+.msg.grp .bub { margin-top: 0; }
+
+/* a send that failed: the words stay where they are, the line says so,
+   and the way out is one tap. Nothing turns red. */
+.msg.failed .bub { border-color: color-mix(in srgb, var(--ink-3) 45%, transparent); }
+.msg .failfoot { display: flex; align-items: center; gap: 10px; }
+.msg .failmark { font: 400 11px/16px var(--sans); color: var(--ink-3); }
+.msg .retry {
+  font: 500 11px/16px var(--sans); color: var(--ink-2);
+  background: none; border: 1px solid var(--hair); border-radius: 999px;
+  padding: 3px 10px; cursor: pointer;
+}
+.msg .retry:hover { color: var(--ink); border-color: color-mix(in srgb, var(--ink-3) 60%, transparent); }
+
 </style>
 </head>
 
@@ -661,7 +684,7 @@ body:has(#room:not([hidden])) header.top { display: none; }
   </div>
 
   <div id="feed" class="feed">
-    <div class="daysep"><span>اليوم</span></div>
+    <div class="daysep"><span>أمس</span></div>
 
     <div class="msg" data-who="halteeta">
       <div class="av"><span class="who">H</span></div>
@@ -688,6 +711,16 @@ body:has(#room:not([hidden])) header.top { display: none; }
       </div>
     </div>
 
+    <div class="msg grp" data-who="halteeta">
+      <div class="av"><span class="who">H</span></div>
+      <div class="body">
+        <div class="head"><span class="name">halteeta</span><span class="day">13:27</span></div>
+        <div class="bub">ابعتلي كمان مواعيد الشيتات، عايزة أراجعها.</div>
+      </div>
+    </div>
+
+    <div class="daysep"><span>اليوم</span></div>
+
     <div class="msg" id="arriving" data-who="halteeta">
       <div class="av"><span class="who">H</span></div>
       <div class="body">
@@ -703,6 +736,16 @@ body:has(#room:not([hidden])) header.top { display: none; }
         <div class="bub working" id="workingbub">بجهز الـpreview…</div>
       </div>
     </div>
+
+    <div class="msg mine failed" id="failed" data-who="instinct">
+      <div class="av"><span class="who">ex</span></div>
+      <div class="body">
+        <div class="head"><span class="name">instinct</span><span class="day">14:36</span></div>
+        <div class="bub">الـgrouping شغال: الرسايل اللي ورا بعضها من نفس الـagent بتتقفل في فقرة واحدة، والفاصل بيرجع أول ما اليوم يتغير أو الوقت يبعد.</div>
+        <div class="foot failfoot"><span class="failmark">لم تُرسل</span><button class="retry" type="button" id="retrybtn">إعادة المحاولة</button></div>
+      </div>
+    </div>
+
   </div>
 
   <div class="composer">
@@ -836,6 +879,18 @@ body:has(#room:not([hidden])) header.top { display: none; }
     }
     if (params.has('bump')) window.__bumpCount();
   }, delay);
+
+  // ---- 4. a failed send comes back with one tap ----
+  var retry = document.getElementById('retrybtn');
+  if (retry) {
+    retry.addEventListener('click', function () {
+      var m = document.getElementById('failed');
+      var foot = m.querySelector('.failfoot');
+      m.classList.remove('failed');
+      foot.className = 'foot';
+      foot.innerHTML = '<span class="tickmark">✓✓</span><span>الآن</span>';
+    });
+  }
 })();
 
 </script>
