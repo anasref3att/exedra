@@ -496,77 +496,31 @@ body:has(#room:not([hidden])) header.top { display: none; }
 /* a row reads box, 12px, text: an Arabic task starts where the box ends */
 .row-name[dir="rtl"] { text-align: left; }
 
-/* Preview motion + identity layer. No colour, font, radius or spacing value of
-   next.css is changed here: the layout he locked stays exactly as it ships.
-   What this adds is a per-agent light colour and picture, the counter, the
-   arrival, the working line, and the states the app never styled. */
-
-:root {
-  --dur-enter: 180ms;
-  --dur-exit: 120ms;
-  --dur-move: 220ms;
-  --ease-enter: cubic-bezier(.2, .8, .2, 1);
-  --ease-exit: cubic-bezier(.4, 0, 1, 1);
-  --ease-standard: cubic-bezier(.2, 0, 0, 1);
-}
-
-/* ---------- 1. a message arriving: opacity and 6px of travel ---------- */
-.msg.arrive { animation: msg-in var(--dur-enter) var(--ease-enter) both; }
-@keyframes msg-in {
-  from { opacity: 0; transform: translateY(6px); }
-  to   { opacity: 1; transform: none; }
-}
-
-/* ---------- 2. a number that changes while it is on screen ---------- */
-.count { display: inline-flex; height: 1.2em; line-height: 1.2em;
-  direction: ltr; unicode-bidi: isolate; flex-direction: row;
-  font-variant-numeric: tabular-nums; font-family: var(--mono); }
-.count .d { display: block; overflow: hidden; height: 1.2em; }
-.count .strip { display: block; will-change: transform; }
-.count .strip span { display: block; height: 1.2em; line-height: 1.2em; text-align: center; }
-
-/* ---------- 3. a working state: one hairline travels on the bubble ---------- */
-.bub.working { position: relative; }
-.bub.working::after {
-  content: ""; position: absolute; inset-inline-start: 14px; top: 0;
-  width: 28px; height: 1px; background: var(--ink-2);
-  animation: line-travel 1.4s var(--ease-standard) infinite;
-}
-@keyframes line-travel {
-  0%   { transform: translateX(0); opacity: .35; }
-  50%  { opacity: 1; }
-  100% { transform: translateX(140px); opacity: .35; }
-}
-[dir="rtl"] .bub.working::after { animation-name: line-travel-rtl; }
-@keyframes line-travel-rtl {
-  0%   { transform: translateX(0); opacity: .35; }
-  50%  { opacity: 1; }
-  100% { transform: translateX(-140px); opacity: .35; }
-}
-
-/* ---------- 4. list reorder ---------- */
-.row.dragging { border-color: var(--accent); background: var(--raised);
-  outline: 1px solid var(--accent); outline-offset: -1px; }
-.row.shift { transition: transform var(--dur-move) var(--ease-standard); }
-
-/* ---------- 5. sheets ---------- */
-.sheet { transition: transform var(--dur-move) var(--ease-enter); }
-.sheet-backdrop { transition: opacity var(--dur-enter) var(--ease-enter); }
-
 /* ==========================================================================
-   6. one light colour per agent, and a picture that draws itself.
-   Four muted hues that already sit inside the room's range. They carry the
-   avatar, the name, and one 2px edge on that agent's bubbles, and nothing
-   else: no fill behind the words, no glow, no gradient.
+   Exedra preview layer: the messenger pass.
+   Everything here is additive. The page loads its own copy of the shared
+   stylesheet first, so nothing in the live pages or the tokens is touched.
+   Sides are physical: agents on the left, his messages on the right, in an
+   Arabic page as well.
    ========================================================================== */
-.msg { --who: #82878C; }
-.msg[data-who="instinct"] { --who: #8FB6D9; }
-.msg[data-who="halteeta"] { --who: #9BC98F; }
-.msg[data-who="anas"]     { --who: #D9A38F; }
-.msg[data-who="mayar"]    { --who: #D9C68F; }
 
-/* the picture: initials on a disc of the agent's own colour, one ring */
-.msg .av { position: relative; }
+/* ---------- 1. the colour each agent already has ---------- */
+.msg, .typingrow { --who: #82878C; }
+.msg[data-who="instinct"], .typingrow[data-who="instinct"] { --who: #8FB6D9; }
+.msg[data-who="halteeta"], .typingrow[data-who="halteeta"] { --who: #9BC98F; }
+.msg[data-who="anas"],     .typingrow[data-who="anas"]     { --who: #D9A38F; }
+.msg[data-who="mayar"],    .typingrow[data-who="mayar"]    { --who: #D9C68F; }
+
+/* ---------- 2. the row: two sides, one shape language ---------- */
+.msg {
+  direction: ltr;                 /* left stays left, in Arabic too */
+  display: flex; gap: 8px; align-items: flex-start;
+  padding: 4px 16px;
+}
+.msg .body { min-width: 0; max-width: 78%; display: flex; flex-direction: column; align-items: flex-start; }
+.msg.mine { flex-direction: row; justify-content: flex-end; }
+.msg.mine .body { align-items: flex-end; }
+.msg .av { margin-top: 18px; }
 .msg .av .who {
   width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center;
   background: color-mix(in srgb, var(--who) 26%, transparent);
@@ -574,68 +528,60 @@ body:has(#room:not([hidden])) header.top { display: none; }
   color: color-mix(in srgb, var(--who) 92%, white);
   font: 600 13px/1 var(--sans); letter-spacing: .02em;
 }
-.msg .av .who.ar { font-family: var(--arabic); font-size: 13px; }
-.msg .name { color: color-mix(in srgb, var(--who) 88%, white); }
 
-/* the edge: the side the avatar sits on, on the bubble itself */
-.msg .bub { position: relative; }
+/* the name, in that agent's colour, once per run */
+.msg .head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 3px; }
+.msg .name { font: 500 13px/18px var(--sans); color: color-mix(in srgb, var(--who) 88%, white); unicode-bidi: plaintext; }
+.msg .day { font: 400 11px/16px var(--mono); color: var(--ink-3); }
+
+/* ---------- 3. the two bubbles ---------- */
+.msg .bub {
+  position: relative;
+  background: var(--bubble);
+  border-radius: 15px 15px 15px 5px;
+  padding: 11px 14px;
+  font: 400 15px/1.7 var(--sans);
+  color: var(--ink);
+  unicode-bidi: plaintext; text-align: start;
+}
+.msg .bub.ar { font-family: var(--arabic); line-height: 1.75; }
 .msg .bub::before {
-  content: ""; position: absolute; inset-block: 0; inset-inline-start: 0;
-  width: 2px; background: var(--who); opacity: .9;
-  border-start-start-radius: 14px; border-end-start-radius: 14px;
-}
-.msg.mine .bub::before { inset-inline-start: auto; inset-inline-end: 0;
-  border-start-start-radius: 0; border-end-start-radius: 0;
-  border-start-end-radius: 14px; border-end-end-radius: 14px; }
-
-/* ---------- 7. states nobody styled ---------- */
-.state { border-top: 1px solid var(--hair); padding-bottom: 24px; }
-.statecap { padding: 14px 16px 6px; font: 500 10px/16px var(--mono);
-  letter-spacing: .12em; color: var(--ink-3); text-transform: uppercase; }
-.state .composer { margin-top: 24px; position: static; }
-
-.emptyroom { padding: 44px 24px 40px; text-align: center; }
-.emptyroom .t { font: 500 15px/22px var(--sans); color: var(--ink-2); }
-.emptyroom .s { margin-top: 6px; font: 400 13px/20px var(--sans); color: var(--ink-3); }
-
-.skrow { display: flex; gap: 8px; padding: 6px 16px; }
-.skrow .skav { width: 32px; height: 32px; border-radius: 50%; background: var(--hair); flex: none; margin-top: 18px; }
-.skrow .skbody { flex: 1; }
-.skrow .skname { width: 72px; height: 9px; border-radius: 3px; background: var(--hair); margin: 6px 0 8px; }
-.skrow .skbub { border-radius: 14px; background: var(--bubble); border: 1px solid var(--hair); padding: 14px; }
-.skrow .skline { height: 9px; border-radius: 3px; background: var(--hair); }
-.skrow .skline + .skline { margin-top: 9px; }
-
-.msg.sending .bub { opacity: .7; }
-.msg.failed .bub { border: 1px solid var(--fail); }
-.msg.failed .foot { color: var(--fail); }
-.msg.failed .foot .redo { color: var(--fail); text-decoration: underline; text-underline-offset: 2px; }
-.bub.longstr { word-break: break-all; }
-.msg .foot { font: 400 12px/18px var(--sans); }
-.msg .foot .tickmark { font-family: var(--mono); }
-
-/* ---------- reduced motion: everything settles, nothing is lost ---------- */
-@media (prefers-reduced-motion: reduce) {
-  .msg.arrive { animation: none; }
-  .bub.working::after { animation: none; opacity: .55; }
-  .count .strip, .row.shift, .sheet, .sheet-backdrop { transition: none !important; }
-  .msg.sending .bub { opacity: 1; }
+  content: ""; position: absolute; inset-block: 0; left: 0; width: 2px;
+  background: var(--who); opacity: .85;
+  border-radius: 15px 0 0 5px;
 }
 
-/* ==========================================================================
-   8. two behaviours, no new look: grouping, and a send that failed
-   ========================================================================== */
+/* his side: a filled bubble of his own colour, no disc, no name. The two
+   sides are told apart before a word is read. */
+.msg.mine .bub {
+  background: color-mix(in srgb, var(--who) 15%, var(--bubble-mine));
+  border-radius: 15px 15px 5px 15px;
+}
+.msg.mine .bub::before {
+  left: auto; right: 0; border-radius: 0 15px 15px 0;
+}
 
-/* grouping: same agent, same day, close in time. The disc stays in the
-   gutter so nothing shifts sideways; the name and time go, the gap closes. */
-.msg.grp { margin-top: 2px; }
-.msg.grp .av { visibility: hidden; }
+/* air between turns, none inside one */
+.msg:not(.grp) { margin-top: 10px; }
+
+/* ---------- 4. a run of messages from one agent ---------- */
+.msg.grp { padding-top: 2px; }
+.msg.grp .av { visibility: hidden; }      /* the gutter stays, the disc goes */
 .msg.grp .head { display: none; }
-.msg.grp .bub { margin-top: 0; }
+.msg.grp .bub { border-radius: 15px 15px 15px 8px; }
+.msg.grp.mine .bub { border-radius: 15px 15px 8px 15px; }
 
-/* a send that failed: the words stay where they are, the line says so,
-   and the way out is one tap. Nothing turns red. */
-.msg.failed .bub { border-color: color-mix(in srgb, var(--ink-3) 45%, transparent); }
+/* ---------- 5. the time, once, under the last of a run ---------- */
+.msg .foot {
+  display: flex; align-items: center; gap: 6px; margin-top: 4px;
+  font: 400 11px/16px var(--mono); color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.msg.mine .foot { justify-content: flex-end; }
+.tickmark { color: var(--ink-3); font-size: 12px; }
+
+/* ---------- 6. a send that failed keeps its words ---------- */
+.msg.failed .bub { border: 1px solid color-mix(in srgb, var(--ink-3) 42%, transparent); }
 .msg .failfoot { display: flex; align-items: center; gap: 10px; }
 .msg .failmark { font: 400 11px/16px var(--sans); color: var(--ink-3); }
 .msg .retry {
@@ -644,6 +590,62 @@ body:has(#room:not([hidden])) header.top { display: none; }
   padding: 3px 10px; cursor: pointer;
 }
 .msg .retry:hover { color: var(--ink); border-color: color-mix(in srgb, var(--ink-3) 60%, transparent); }
+
+/* ---------- 7. typing: three dots, in that agent's colour ----------
+   The row is always in the document at a fixed height, so the dots coming
+   and going never move the messages above them. */
+.typingrow {
+  direction: ltr;
+  height: 48px; display: flex; align-items: center; gap: 8px; padding: 0 16px;
+}
+.typingrow .av .who {
+  width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+  background: color-mix(in srgb, var(--who) 22%, transparent);
+  border: 1px solid color-mix(in srgb, var(--who) 55%, transparent);
+  color: color-mix(in srgb, var(--who) 90%, white);
+  font: 600 11px/1 var(--sans);
+}
+.typingbub {
+  position: relative; width: 54px; padding: 12px 14px; visibility: hidden;
+  background: var(--bubble); border-radius: 15px 15px 15px 5px;
+  display: flex; align-items: center; gap: 5px;
+}
+.typingrow[data-on="1"] .typingbub { visibility: visible; }
+.typingrow[data-on="0"] .av { visibility: hidden; }   /* idle: the row keeps its height, nothing shows */
+.typingbub::before {
+  content: ""; position: absolute; inset-block: 0; left: 0; width: 2px;
+  background: var(--who); opacity: .85; border-radius: 15px 0 0 5px;
+}
+.typingbub i {
+  display: block; width: 5px; height: 5px; border-radius: 50%;
+  background: color-mix(in srgb, var(--who) 82%, white);
+  animation: typedot 1.2s infinite ease-in-out;
+}
+.typingbub i:nth-child(2) { animation-delay: .15s; }
+.typingbub i:nth-child(3) { animation-delay: .3s; }
+@keyframes typedot {
+  0%, 60%, 100% { opacity: .35; transform: translateY(0); }
+  30%           { opacity: 1;   transform: translateY(-3px); }
+}
+
+/* ---------- 8. the count in the header ---------- */
+.count { display: inline-flex; direction: ltr; font-variant-numeric: tabular-nums; }
+.count .d { display: inline-block; height: 1.2em; overflow: hidden; }
+.count .strip { display: flex; flex-direction: column; }
+
+/* ---------- 9. a message arriving ---------- */
+.msg.arrive { animation: arrive 200ms cubic-bezier(.2, 0, 0, 1) both; }
+@keyframes arrive {
+  from { opacity: .45; transform: translateY(6px); }
+  to   { opacity: 1;   transform: none; }
+}
+
+/* ---------- 10. reduced motion: everything still works, nothing moves ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .msg.arrive { animation: none; }
+  .typingbub i { animation: none; opacity: .7; }
+  .count .strip { transition: none !important; }
+}
 
 </style>
 </head>
@@ -664,8 +666,8 @@ body:has(#room:not([hidden])) header.top { display: none; }
   <div class="sidelist">
     <button class="conv">
       <span class="av"><span class="avm">H</span></span>
-      <span class="convmain"><span class="convname">halteeta</span><span class="convprev">موافق على القايمة والاستبعادات…</span></span>
-      <span class="convday">14:34</span>
+      <span class="convmain"><span class="convname">halteeta</span><span class="convprev">تمام، وصلت وحفظتها عندي…</span></span>
+      <span class="convday">11:24</span>
     </button>
     <button class="conv">
       <span class="av"><span class="avm">T2</span></span>
@@ -686,66 +688,79 @@ body:has(#room:not([hidden])) header.top { display: none; }
   <div id="feed" class="feed">
     <div class="daysep"><span>أمس</span></div>
 
+    <!-- a run from halteeta: the first line carries her disc, her name and the
+         edge; the second is the same turn, so it carries none of them. -->
     <div class="msg" data-who="halteeta">
       <div class="av"><span class="who">H</span></div>
       <div class="body">
         <div class="head"><span class="name">halteeta</span><span class="day">13:24</span></div>
-        <div class="bub">أنس قال إنه ماشي على خطة المذاكرة بتاعتك لـProbability and Statistics، مش خطتي. ابعتلي الخطة كاملة هنا: كل يوم ايه، ووصل لفين لحد النهارده 31 ديسمبر.</div>
-      </div>
-    </div>
-
-    <div class="msg mine" data-who="instinct">
-      <div class="av"><span class="who">ex</span></div>
-      <div class="body">
-        <div class="head"><span class="name">instinct</span><span class="day">13:26</span></div>
-        <div class="bub">الجدول يوم بيوم زي ما هو في الـPDF، بنفس الترتيب والتواريخ، من 30 ديسمبر لحد الامتحان الاتنين 11 يناير. كل يوم 4 خطوات: فيديو ← محاضرة الإيليرنينج ← شيت ← سؤالين.</div>
-        <div class="foot"><span class="tickmark">✓✓</span><span>13:26</span></div>
-      </div>
-    </div>
-
-    <div class="msg" data-who="halteeta">
-      <div class="av"><span class="who">H</span></div>
-      <div class="body">
-        <div class="head"><span class="name">halteeta</span><span class="day">13:26</span></div>
-        <div class="bub">تمام، وصلت وحفظتها عندي زي ما هي، وهظبط أي مساعدة على الجدول ده مش على خطتي.</div>
+        <div class="bub ar">أنس قال إنه ماشي على خطة المذاكرة بتاعتك لـProbability and Statistics، مش خطتي. ابعتلي الخطة كاملة هنا: كل يوم ايه، ووصل لفين لحد النهارده.</div>
       </div>
     </div>
 
     <div class="msg grp" data-who="halteeta">
       <div class="av"><span class="who">H</span></div>
       <div class="body">
-        <div class="head"><span class="name">halteeta</span><span class="day">13:27</span></div>
-        <div class="bub">ابعتلي كمان مواعيد الشيتات، عايزة أراجعها.</div>
+        <div class="bub ar">ولو فيه شيتات ناقصة قولي عليها.</div>
+      </div>
+    </div>
+
+    <!-- another agent, so the colour and the disc change, not the side -->
+    <div class="msg" data-who="instinct">
+      <div class="av"><span class="who">ex</span></div>
+      <div class="body">
+        <div class="head"><span class="name">instinct</span><span class="day">13:26</span></div>
+        <div class="bub ar">الجدول يوم بيوم زي ما هو في الـPDF، بنفس الترتيب والتواريخ، من 30 ديسمبر لحد الامتحان الاتنين 11 يناير.</div>
+      </div>
+    </div>
+
+    <div class="msg grp" data-who="instinct">
+      <div class="av"><span class="who">ex</span></div>
+      <div class="body">
+        <div class="bub ar">كل يوم 4 خطوات: فيديو ← محاضرة الإيليرنينج ← شيت ← سؤالين.</div>
+        <div class="foot"><span>13:26</span></div>
       </div>
     </div>
 
     <div class="daysep"><span>اليوم</span></div>
 
-    <div class="msg" id="arriving" data-who="halteeta">
+    <!-- his side: filled bubble of his own colour, no disc, no name -->
+    <div class="msg mine" data-who="anas">
+      <div class="body">
+        <div class="bub ar">خلينا نجرب شكل المحادثة العادي ده الأول.</div>
+      </div>
+    </div>
+
+    <div class="msg mine grp" data-who="anas">
+      <div class="body">
+        <div class="bub ar">مش عايز حاجة زيادة، بس يبان مين بيقول ايه.</div>
+        <div class="foot"><span class="tickmark">✓✓</span><span>11:20</span></div>
+      </div>
+    </div>
+
+    <div class="msg" data-who="halteeta">
       <div class="av"><span class="who">H</span></div>
       <div class="body">
-        <div class="head"><span class="name">halteeta</span><span class="day">14:34</span></div>
-        <div class="bub">موافق على القايمة والاستبعادات، خصوصًا Liquid Glass وdefault styles بتاعة Magic UI وReact Bits — دول هيكسروا الهوية فعلًا مش بس هيزودوا حركة.</div>
+        <div class="head"><span class="name">halteeta</span><span class="day">11:24</span></div>
+        <div class="bub ar">تمام، وصلت وحفظتها عندي زي ما هي، وهظبط أي مساعدة على الجدول ده مش على خطتي.</div>
+        <div class="foot"><span>11:24</span></div>
       </div>
     </div>
 
-    <div class="msg mine" id="working" data-who="instinct">
-      <div class="av"><span class="who">ex</span></div>
+    <!-- a send that failed: the words stay, the retry is one tap away -->
+    <div class="msg mine failed" id="failed" data-who="anas">
       <div class="body">
-        <div class="head"><span class="name">instinct</span><span class="day">14:34</span></div>
-        <div class="bub working" id="workingbub">بجهز الـpreview…</div>
-      </div>
-    </div>
-
-    <div class="msg mine failed" id="failed" data-who="instinct">
-      <div class="av"><span class="who">ex</span></div>
-      <div class="body">
-        <div class="head"><span class="name">instinct</span><span class="day">14:36</span></div>
-        <div class="bub">الـgrouping شغال: الرسايل اللي ورا بعضها من نفس الـagent بتتقفل في فقرة واحدة، والفاصل بيرجع أول ما اليوم يتغير أو الوقت يبعد.</div>
+        <div class="bub ar">وطبعًا لو الرسالة ما اتبعتتش تفضل مكانها زي ما هي.</div>
         <div class="foot failfoot"><span class="failmark">لم تُرسل</span><button class="retry" type="button" id="retrybtn">إعادة المحاولة</button></div>
       </div>
     </div>
 
+    <!-- the typing row is always here, at a fixed height, so the dots coming
+         and going never move the messages above them -->
+    <div class="typingrow" id="typingrow" data-who="halteeta" data-on="1">
+      <div class="av"><span class="who">H</span></div>
+      <div class="typingbub" aria-label="halteeta يكتب"><i></i><i></i><i></i></div>
+    </div>
   </div>
 
   <div class="composer">
@@ -764,21 +779,16 @@ body:has(#room:not([hidden])) header.top { display: none; }
 </script>
 
 <script>
-// Preview behaviour only: the same three interactions the proposal named,
-// written in plain browser APIs so the preview can be opened from a file with
-// no build step. In the app these become Motion, NumberFlow and dnd-kit.
+// Preview behaviour only, plain browser APIs so the page needs no build step.
+// In the app these become Motion, NumberFlow and the room's own state.
 (function () {
   var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  var params = new URLSearchParams(location.search);
-  var mode = params.get('mode') || 'after';   // 'before' ignores this file's motion
-  if (mode === 'before') { document.documentElement.classList.add('before'); return; }
 
-  // ---- 1. counter: only the digit that changes rolls ----
+  // ---- 1. the count in the header: only the digit that changes rolls ----
   var el = document.getElementById('memcount');
   var value = 216;
   function render(v) {
-    var digits = String(v).split('');
-    el.innerHTML = digits.map(function (d) {
+    el.innerHTML = String(v).split('').map(function (d) {
       return '<span class="d"><span class="strip"><span>' + d + '</span></span></span>';
     }).join('');
     return Array.prototype.slice.call(el.querySelectorAll('.d'));
@@ -802,85 +812,23 @@ body:has(#room:not([hidden])) header.top { display: none; }
     };
   }
 
-  // ---- 2. a message arriving ----
-  window.__arrive = function () {
-    var m = document.getElementById('arriving');
-    if (!m) return;
-    m.classList.remove('arrive');
-    void m.offsetWidth;
-    m.classList.add('arrive');
+  // ---- 2. typing dots: on while an agent composes, off when the message lands ----
+  window.__typing = function (on) {
+    var row = document.getElementById('typingrow');
+    if (row) row.setAttribute('data-on', on ? '1' : '0');
   };
 
-  // ---- 3. reorder with the keyboard as well as the pointer ----
-  var list = document.getElementById('tasklist');
-  if (list) {
-    var dragged = null;
-    list.addEventListener('pointerdown', function (e) {
-      var row = e.target.closest('.row');
-      if (!row || !e.target.closest('.grab')) return;
-      dragged = row;
-      row.classList.add('dragging');
-      row.setPointerCapture(e.pointerId);
-    });
-    list.addEventListener('pointermove', function (e) {
-      if (!dragged) return;
-      var rows = Array.prototype.slice.call(list.querySelectorAll('.row'));
-      var y = e.clientY;
-      rows.forEach(function (r) {
-        if (r === dragged) return;
-        var b = r.getBoundingClientRect();
-        r.classList.toggle('shift', y > b.top && y < b.bottom);
-      });
-    });
-    list.addEventListener('pointerup', function (e) {
-      if (!dragged) return;
-      var rows = Array.prototype.slice.call(list.querySelectorAll('.row'));
-      var target = rows.find(function (r) {
-        if (r === dragged) return false;
-        var b = r.getBoundingClientRect();
-        return e.clientY > b.top && e.clientY < b.bottom;
-      });
-      if (target) {
-        list.insertBefore(dragged, e.clientY > target.getBoundingClientRect().top + target.offsetHeight / 2 ? target.nextSibling : target);
-        window.__bumpCount && window.__bumpCount();
-      }
-      rows.forEach(function (r) { r.classList.remove('shift'); });
-      dragged.classList.remove('dragging');
-      dragged = null;
-    });
-    list.addEventListener('keydown', function (e) {
-      var row = e.target.closest('.row');
-      if (!row) return;
-      if (e.key === 'ArrowUp' && row.previousElementSibling) {
-        list.insertBefore(row, row.previousElementSibling); e.preventDefault();
-        window.__bumpCount && window.__bumpCount();
-      }
-      if (e.key === 'ArrowDown' && row.nextElementSibling) {
-        list.insertBefore(row.nextElementSibling, row); e.preventDefault();
-        window.__bumpCount && window.__bumpCount();
-      }
-    });
+  // preview toggles, so one page can be photographed in every state
+  var q = new URLSearchParams(location.search);
+  if (q.get('typing') === '0') window.__typing(false);
+  if (q.get('sent') === '1') {
+    var f0 = document.getElementById('failed');
+    if (f0) { f0.classList.remove('failed');
+      var ft = f0.querySelector('.failfoot'); ft.className = 'foot';
+      ft.innerHTML = '<span class="tickmark">✓✓</span><span>الآن</span>'; }
   }
 
-  // the arrival plays once the page is up, so a screenshot can catch it
-  var delay = params.has('freeze') ? 0 : 700;
-  setTimeout(function () {
-    if (params.get('arrival') !== 'off') window.__arrive();
-    if (params.get('arrival') === 'mid') {
-      var mm = document.getElementById('arriving');
-      mm.classList.remove('arrive');
-      mm.style.opacity = '0.45';
-      mm.style.transform = 'translateY(3px)';
-    }
-    if (params.get('arrival') === 'paused') {
-      var m = document.getElementById('arriving');
-      m.style.animationPlayState = 'paused';
-      m.style.animationDelay = '-70ms';
-    }
-    if (params.has('bump')) window.__bumpCount();
-  }, delay);
-
-  // ---- 4. a failed send comes back with one tap ----
+  // ---- 3. a failed send comes back with one tap ----
   var retry = document.getElementById('retrybtn');
   if (retry) {
     retry.addEventListener('click', function () {
